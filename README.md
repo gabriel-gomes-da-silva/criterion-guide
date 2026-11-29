@@ -2,7 +2,7 @@
 
 *Film recommendations from the Criterion Collection, with sources you can check.*
 
-Ironhack Data Science & Machine Learning, Week 9 final project · **LLM track** · Gabriel Gomes
+Gabriel Gomes
 
 **Slides:** [[Canva link]](https://canva.link/8ccrjlx2jo0kgvr)
 
@@ -122,8 +122,8 @@ Tested with Python 3.14 (Anaconda), Streamlit 1.58, Chroma 1.5 and the OpenAI SD
 **1. Clone and install.**
 
 ```bash
-git clone https://github.com/gbrlgms/project-3-ai-product.git
-cd project-3-ai-product
+git clone https://github.com/gabriel-gomes-da-silva/criterion-guide.git
+cd criterion-guide
 pip install -r requirements.txt     # on conda, read the note at the top of the file first
 ```
 
@@ -219,4 +219,4 @@ The public app caps its cost at 20 questions per visit and 500 per day for the w
 
 - Film text from [Wikipedia](https://en.wikipedia.org/), under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - Film metadata and posters from [TMDB](https://www.themoviedb.org/). This product uses the TMDB API but is not endorsed or certified by TMDB.
-- The Criterion Collection is a trademark of The Criterion Collection, Inc. This is an independent student project, not affiliated with Criterion.
+- The Criterion Collection is a trademark of The Criterion Collection, Inc. This is an independent personal project, not affiliated with Criterion.

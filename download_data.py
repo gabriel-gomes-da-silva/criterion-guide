@@ -42,8 +42,8 @@ load_dotenv()
 
 # ------------------------------------------------------------------ configuration
 
-CONTACT = "https://github.com/gbrlgms/project-3-ai-product/"
-USER_AGENT = f"CriterionCineclubGuide/0.1 (bootcamp project; {CONTACT})"
+CONTACT = "https://github.com/gabriel-gomes-da-silva/criterion-guide/"
+USER_AGENT = f"CriterionCineclubGuide/0.1 (personal project; {CONTACT})"
 
 WIKI_API = "https://en.wikipedia.org/w/api.php"
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
