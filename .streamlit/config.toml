@@ -3,15 +3,11 @@
 [server]
 enableStaticServing = true            # serves app/static/, where the font files go
 
+# Two themes, dark and light. The app follows the visitor's system setting, and the menu (⋮) switches. The fonts below are shared;
+# each theme has its own colors. The app's own styles take their colors from the text color, so they follow both.
 [theme]
-base = "dark"
-backgroundColor = "#14181c"           # very dark gray, close to Letterboxd's
-secondaryBackgroundColor = "#2c3440"  # inputs, chat bubbles, cards
-textColor = "#ffffff"
 primaryColor = "#b4841e"              # the gold of the highlights
-linkColor = "#ffffff"
 linkUnderline = true
-borderColor = "#2c3440"
 # Body text in Book Compressed, headings in Medium Condensed. The licensed font comes first. Until its files are in app/static/fonts/, the browser falls back to
 # Archivo Narrow, a free condensed sans from Google Fonts.
 font = "ITC Franklin Gothic LT Compressed, Archivo Narrow:https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;500;600;700&display=swap, sans-serif"
@@ -43,6 +39,27 @@ style = "italic"
 
 # Extenda is loaded by the app's own styles (app/streamlit_app.py), since only the title uses it.
 
-[theme.sidebar]
+[theme.dark]
+base = "dark"
+backgroundColor = "#14181c"           # very dark gray, close to Letterboxd's
+secondaryBackgroundColor = "#2c3440"  # inputs, chat bubbles, cards
+textColor = "#ffffff"
+linkColor = "#ffffff"
+borderColor = "#2c3440"
+
+[theme.dark.sidebar]
 backgroundColor = "#1b2128"
 secondaryBackgroundColor = "#2c3440"
+
+[theme.light]
+base = "light"
+backgroundColor = "#f7f5f0"           # warm off-white, like the paper of a booklet
+secondaryBackgroundColor = "#e9e5dc"
+textColor = "#14181c"
+primaryColor = "#9a6f12"              # a darker gold, readable on the light background
+linkColor = "#14181c"
+borderColor = "#d8d2c4"
+
+[theme.light.sidebar]
+backgroundColor = "#efebe3"
+secondaryBackgroundColor = "#e3ded3"

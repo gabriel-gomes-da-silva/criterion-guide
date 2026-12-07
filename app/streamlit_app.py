@@ -83,6 +83,17 @@ p.tagline { font-size: 22px !important; line-height: 1.3; color: rgba(255, 255, 
 [class*="st-key-card_"] [data-testid="stPageLink"] p { line-height: 1; }      /* half the default spacing between lines */
 [class*="st-key-card_"] [data-testid="stPageLink"] a { background: transparent !important; }   /* the card lifts instead */
 [class*="st-key-card_"] [data-testid="stElementToolbar"] { display: none; }
+/* Light theme. The rules above are for the dark theme; the script below marks the page light or dark. */
+html[data-cg-theme="light"] h1.brand { color: #14181c; }
+html[data-cg-theme="light"] p.eyebrow, html[data-cg-theme="light"] a:hover,
+html[data-cg-theme="light"] a:hover p, html[data-cg-theme="light"] a:hover span { color: #8a6410 !important; }
+html[data-cg-theme="light"] p.row-number { color: rgba(20, 24, 28, 0.5); }
+html[data-cg-theme="light"] .st-key-examples button:not(:hover) p { color: rgba(20, 24, 28, 0.6); }
+html[data-cg-theme="light"] p.notice { color: #7a5a10; background-color: rgba(180, 132, 30, 0.12); }
+html[data-cg-theme="light"] p.pick-reason { color: rgba(20, 24, 28, 0.7); }
+html[data-cg-theme="light"] p.tagline { color: rgba(20, 24, 28, 0.65); }
+html[data-cg-theme="light"] [class*="st-key-card_"]:hover { background-color: #ebe6dc; box-shadow: 0 14px 28px rgba(0, 0, 0, 0.18); }
+html[data-cg-theme="light"] .st-key-phone_nav [data-testid="stPageLink"] a { border-color: rgba(20, 24, 28, 0.18); }
 /* The grid is one wrapping row of cards: five across on a wide screen, two on a phone. */
 .st-key-grid { flex-wrap: wrap !important; gap: 0.5rem !important; }
 .st-key-grid > * { flex: 0 0 calc((100% - 4 * 0.5rem) / 5) !important; min-width: 0 !important; }
@@ -108,6 +119,47 @@ p.tagline { font-size: 22px !important; line-height: 1.3; color: rgba(255, 255, 
   p.row-number { width: 2em; }
 }
 </style>""")
+
+# The theme follows the visitor's system setting until they choose Light or Dark in the menu (⋮). Streamlit keeps
+# that choice in the browser only under the address the visit started on, so this script remembers the latest
+# choice for every page and visit. It also marks the page light or dark, for the light-theme styles above.
+st.html(r"""<script>
+(() => {
+  const ours = "criterionGuideTheme";
+  window.cgLanding ??= window.location.pathname;              // Streamlit's key uses the address the visit started on
+  const key = `stActiveTheme-${window.cgLanding}-v2`;
+  const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const isDark = () => {
+    const rgb = (getComputedStyle(document.querySelector('[data-testid="stApp"]') || document.body).backgroundColor.match(/\d+/g) || [0, 0, 0]).map(Number);
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2] < 128;
+  };
+  if (!window.cgThemeSet) {                                   // once per page load
+    window.cgThemeSet = true;
+    const chosen = read(key);
+    const want = localStorage.getItem(ours);                  // the latest choice, from any page; none means System
+    if (want && chosen !== want) {
+      localStorage.setItem(key, JSON.stringify(want));
+      const darkWanted = want === "Dark" || (want === "System" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      const once = `cgReloaded-${window.cgLanding}`;
+      if (darkWanted !== isDark() && Date.now() - Number(sessionStorage.getItem(once) || 0) > 10000) {
+        sessionStorage.setItem(once, String(Date.now()));     // at most one reload every 10 seconds, so it can never loop
+        window.location.reload();
+      }
+    }
+  }
+  window.cgLastChoice ??= read(key);
+  clearInterval(window.cgThemeTimer);
+  window.cgThemeTimer = setInterval(() => {                   // follows a switch in the menu, which needs no reload
+    document.documentElement.dataset.cgTheme = isDark() ? "dark" : "light";
+    const chosen = read(key);
+    if (chosen !== window.cgLastChoice) {                     // a switch made in this tab, so other open tabs do not undo it
+      window.cgLastChoice = chosen;
+      if (["System", "Light", "Dark"].includes(chosen)) localStorage.setItem(ours, chosen);
+    }
+  }, 400);
+})();
+</script>""", unsafe_allow_javascript=True)
+
 
 def secret(name: str) -> str | None:
     """A value from .streamlit/secrets.toml (or the Cloud app's secrets), else from the environment or .env."""
@@ -460,6 +512,7 @@ with st.sidebar:
     st.write(f"A guide to the {len(catalog()):,} films of the Criterion Collection. Answers come only from Wikipedia "
              "(the Criterion list and each film's article) and TMDB, retrieved and cited for every answer.")
     st.write("Follow-up questions build on the conversation, which lasts until you start a new one or close the page.")
+    st.write("Dark or light mode: it follows your system setting, or choose in the menu (⋮) at the top right.")
     st.write("It has a knowledge base up to December 2026 and no live information. "
              "How well a pick fits a mood is subjective and measured on TMDB keywords and Wikipedia plot descriptions.")
     st.caption(f" Developed by Gabriel Gomes da Silva, 2026. \n Wikipedia text: CC BY-SA 4.0. {TMDB_NOTICE}")
