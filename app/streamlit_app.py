@@ -427,7 +427,7 @@ def guide_page() -> None:
 
 # ------------------------------------------------------------------ one film
 
-FILM_LINKS = [("Criterion.com", "criterion_url"), ("TMDB", "tmdb_url"), ("Wikipedia", "wikipedia_url"), ("IMDb", "imdb_url"),
+FILM_LINKS = [("Criterion", "criterion_url"), ("TMDB", "tmdb_url"), ("Wikipedia", "wikipedia_url"), ("IMDb", "imdb_url"),
               ("Letterboxd", "letterboxd_url"), ("Metacritic", "metacritic_url"), ("JustWatch", "justwatch_url")]
 JUSTWATCH_SEARCH = "https://www.justwatch.com/us/search?q={}"    # JustWatch has no open ID to link a film page by, so search its title and year
 
