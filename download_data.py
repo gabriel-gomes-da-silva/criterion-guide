@@ -777,12 +777,14 @@ def stage_tmdb() -> None:
 
 MAX_POSTERS = 20        # the most-voted English or textless posters sent to the vision model per film
 VISION_WORKERS = 8
-COVER_PROMPT = ("These are numbered posters of one film. Which one is the cover of a Criterion Collection release? "
+COVER_PROMPT = ("These are numbered posters of one film. Which of them are covers of a Criterion Collection release? "
                 "Criterion covers carry the Criterion logo, a 'C' in a circle or square, with the words THE CRITERION "
-                "COLLECTION, often on the spine with a spine number. Answer with the number of the clearest Criterion "
-                "cover, or null if no poster shows the Criterion logo.")
-COVER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["criterion_poster"],
-                "properties": {"criterion_poster": {"type": ["integer", "null"]}}}
+                "COLLECTION, often on the spine with a spine number. Covers of Eclipse, Criterion's budget line, count too: they "
+                "carry a lowercase 'e' logo and an Eclipse series number. Answer with the numbers of every poster that shows "
+                "either logo, clearest first, or an empty list if none does.")
+COVER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["criterion_posters"],
+                "properties": {"criterion_posters": {"type": "array", "items": {"type": "integer"}}}}
+POSTER_RATIO = 2 / 3      # the app's poster frame; of several Criterion covers, the closest to it is kept
 
 
 def wikidata_film_ids(session, prop: str, prefix: str = "") -> tuple[dict, dict]:
@@ -801,7 +803,8 @@ def wikidata_film_ids(session, prop: str, prefix: str = "") -> tuple[dict, dict]
 
 
 def criterion_cover(tm, client, model: str, tmdb_id: int, kind: str) -> str | None:
-    """The file path of the film's Criterion cover among its TMDB posters, or None."""
+    """The file path of the film's Criterion cover among its TMDB posters, or None. When several posters are
+    Criterion covers, the one closest to the 2:3 poster shape wins, so the app does not have to shrink it."""
     path = RAW_TMDB / f"images_{kind}_{tmdb_id}.json"
     images = load_cache(path) if path.exists() else None
     if images is None:
@@ -816,8 +819,11 @@ def criterion_cover(tm, client, model: str, tmdb_id: int, kind: str) -> str | No
                     {"type": "input_image", "image_url": f"https://image.tmdb.org/t/p/w342{poster['file_path']}", "detail": "low"}]
     response = client.responses.create(model=model, input=[{"role": "user", "content": content}],
                                        text={"format": {"type": "json_schema", "name": "cover", "strict": True, "schema": COVER_SCHEMA}})
-    n = json.loads(response.output_text)["criterion_poster"]
-    return posters[n - 1]["file_path"] if n and 1 <= n <= len(posters) else None
+    numbers = [n for n in json.loads(response.output_text)["criterion_posters"] if 1 <= n <= len(posters)]
+    if not numbers:
+        return None
+    best = min(numbers, key=lambda n: (round(abs(posters[n - 1]["aspect_ratio"] - POSTER_RATIO), 2), numbers.index(n)))
+    return posters[best - 1]["file_path"]
 
 
 def stage_criterion() -> None:

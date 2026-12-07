@@ -47,7 +47,7 @@ h1.brand { font-family: 'Extenda 30 Deca', 'Big Shoulders Display', sans-serif !
 p.eyebrow { font-family: 'ITC Franklin Gothic LT Condensed', 'Archivo Narrow', sans-serif; font-weight: 600;
            color: #b4841e; text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.95rem !important; margin: 0.75rem 0 0.25rem; }
 [data-testid="stPageLink"] p { white-space: normal; }     /* long titles wrap instead of being cut off */
-[data-testid="stImage"] img { aspect-ratio: 2 / 3; object-fit: cover; border-radius: 4px; }   /* every poster the same shape */
+[data-testid="stImage"] img { aspect-ratio: 2 / 3; object-fit: contain; border-radius: 4px; }   /* every poster the same frame; a wider cover is shrunk to fit, not cut */
 /* Body text scale: change the "* 1" factors below. Headings, the title, the tagline and the gold labels keep their own sizes. */
 [data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li { font-size: calc(1rem * 1.05); }
 [data-testid="stTopNavLink"] p, [data-testid="stPageLink"] p, [data-testid="stWidgetLabel"] p,
