@@ -230,9 +230,11 @@ def _fuse_rankings(*rankings: list[dict]) -> list[dict]:
     return [chunks[i] for i, _ in scores.most_common()]
 
 
-def retrieve(question: str, collection, k: int = 5, filters: dict | None = None, hybrid: bool = False) -> list[dict]:
+def retrieve(question: str, collection, k: int = 5, filters: dict | None = None, hybrid: bool = False,
+             exclude: set[str] | None = None) -> list[dict]:
     """The k best chunks that meet the filters: id, text (with its header), metadata and distance.
-    `hybrid` merges keyword search (BM25) with the embeddings."""
+    `hybrid` merges keyword search (BM25) with the embeddings. `exclude` holds normalized film titles
+    whose chunks are dropped, so films already suggested in a conversation cannot come back."""
     where = _where(filters)
     n_results = k * FETCH_FACTOR if hybrid else k
     result = collection.query(query_embeddings=_embed([question]), n_results=n_results, where=where)
@@ -240,6 +242,8 @@ def retrieve(question: str, collection, k: int = 5, filters: dict | None = None,
               in zip(result["ids"][0], result["documents"][0], result["metadatas"][0], result["distances"][0])]
     if hybrid:
         ranked = _fuse_rankings(ranked, _keyword_search(question, collection, n_results, where))
+    if exclude:
+        ranked = [chunk for chunk in ranked if norm(chunk["metadata"].get("title", "")) not in exclude]
     return ranked[:k]
 
 
@@ -317,6 +321,12 @@ FIRM_PICKS_RULE = """
 
 For a recommendation, give the full number of picks whenever the sources hold enough films that fit, even if the fit is not perfect."""
 
+THREE_PICKS_RULE = """
+
+Give exactly three picks for any question that asks for films: a recommendation, "some films", "a few films", "what else
+should I watch" or "which films". Give another number only when the question asks for a specific number or for every film.
+Name each of the three picks in the answer."""
+
 ANSWER_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["answer", "picks", "sources", "refused"],
     "properties": {"answer": {"type": "string"}, "picks": {"type": "array", "items": {"type": "string"}},
@@ -346,10 +356,13 @@ def catalog_titles(collection) -> set[str]:
 
 
 def generate_answer(question: str, retrieved: list[dict], client: OpenAI | None = None, catalog: set[str] | None = None,
-                    runtime_header: bool = False, firm_picks: bool = False) -> dict:
+                    runtime_header: bool = False, firm_picks: bool = False, three_picks: bool = True,
+                    avoid: list[str] | None = None) -> dict:
     """The grounded answer to a question from its retrieved chunks, with the cited ids, tokens and time.
     With `catalog`, a named film outside the Collection triggers one retry, and any that remains is removed.
-    `runtime_header` shows each source's runtime to the model, and `firm_picks` adds FIRM_PICKS_RULE to the prompt."""
+    `runtime_header` shows each source's runtime to the model, `firm_picks` adds FIRM_PICKS_RULE to the prompt
+    and `three_picks` adds THREE_PICKS_RULE. Films in `avoid` (already suggested) are named as off limits and
+    removed from the picks if the model gives them anyway."""
     start = time.time()
     if not retrieved:
         return {"answer": "I don't know: no film in the Collection meets those conditions.", "picks": [], "refused": True,
@@ -361,8 +374,9 @@ def generate_answer(question: str, retrieved: list[dict], client: OpenAI | None 
         return f"[{label}] Runtime: {runtime} minutes" if runtime else f"[{label}]"
 
     context = "\n\n".join(f"{header(label, chunk)}\n{chunk['text']}" for label, chunk in labels.items())
-    instructions = ANSWER_INSTRUCTIONS + (FIRM_PICKS_RULE if firm_picks else "")
-    message = f"Question: {question}\n\nSources:\n\n{context}"
+    instructions = ANSWER_INSTRUCTIONS + (FIRM_PICKS_RULE if firm_picks else "") + (THREE_PICKS_RULE if three_picks else "")
+    off_limits = f"\n\nAlready suggested, so do not pick or name these films: {'; '.join(avoid)}." if avoid else ""
+    message = f"Question: {question}{off_limits}\n\nSources:\n\n{context}"
     reply, input_tokens, output_tokens = _ask_json(client, instructions, message, "film_answer", ANSWER_SCHEMA)
     removed: list[str] = []
     if catalog:
@@ -377,21 +391,27 @@ def generate_answer(question: str, retrieved: list[dict], client: OpenAI | None 
                 reply["answer"] = (f"From the Collection: {', '.join(reply['picks'])}." if reply["picks"]
                                    else "I don't know: the sources name no film in the Collection that fits.")
                 reply["refused"] = not reply["picks"]
+    if avoid:
+        repeated = {norm(title) for title in avoid}
+        reply["picks"] = [p for p in reply["picks"] if norm(p) not in repeated]
     return {"answer": reply["answer"], "picks": reply["picks"], "refused": reply["refused"],
             "cited_ids": [labels[s]["id"] for s in reply["sources"] if s in labels], "titles_removed": removed,
             "input_tokens": input_tokens, "output_tokens": output_tokens, "seconds": round(time.time() - start, 2)}
 
 
 def answer_question(question: str, collection, k: int = 5, client: OpenAI | None = None, catalog: set[str] | None = None,
-                    hybrid: bool = False, runtime_header: bool = False, firm_picks: bool = False, tool: bool = False) -> dict:
+                    hybrid: bool = False, runtime_header: bool = False, firm_picks: bool = False, tool: bool = False,
+                    three_picks: bool = True, avoid: list[str] | None = None) -> dict:
     """Retrieve, prompt and answer; return the answer, the cited ids, the retrieved ids and the tokens.
-    With `tool`, list and count questions on catalog fields are answered by catalog_lookup instead."""
+    With `tool`, list and count questions on catalog fields are answered by catalog_lookup instead.
+    `three_picks` makes three picks the default, and films in `avoid` are kept out of the sources and the picks."""
     client = client or _openai()
     start = time.time()
     filters, input_tokens, output_tokens = extract_filters(question, client)
     reply = catalog_lookup(filters, collection) if tool else None
-    retrieved = reply["retrieved"] if reply else retrieve(question, collection, k, filters, hybrid)
-    reply = reply or generate_answer(question, retrieved, client, catalog, runtime_header, firm_picks)
+    exclude = {norm(title) for title in avoid} if avoid else None
+    retrieved = reply["retrieved"] if reply else retrieve(question, collection, k, filters, hybrid, exclude)
+    reply = reply or generate_answer(question, retrieved, client, catalog, runtime_header, firm_picks, three_picks, avoid)
     input_tokens, output_tokens = input_tokens + reply["input_tokens"], output_tokens + reply["output_tokens"]
     return {**reply, "question": question, "filters": filters, "retrieved_ids": [chunk["id"] for chunk in retrieved],
             "retrieved": retrieved, "input_tokens": input_tokens, "output_tokens": output_tokens,
@@ -754,22 +774,25 @@ STANDALONE_INSTRUCTIONS = """You turn the latest message of a conversation with 
 question that can be understood without the conversation. Keep every constraint still in force from earlier turns
 (decade, country, genre, director, runtime, mood) unless the latest message changes it. When the user asks for other or
 different films, name the films already suggested so they can be avoided. If the latest message already stands on its
-own, return it unchanged. Write only the question, in the user's words where possible."""
+own, return it unchanged. Write only the question, in the user's words where possible.
+Set new_films to true when the latest message asks for films beyond those already suggested (more, other, different,
+similar or new picks), and to false when it asks about a film already suggested or about anything else."""
 
-STANDALONE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["question"],
-                     "properties": {"question": {"type": "string"}}}
+STANDALONE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["question", "new_films"],
+                     "properties": {"question": {"type": "string"}, "new_films": {"type": "boolean"}}}
 
 
 def standalone_question(question: str, history: list[dict], client: OpenAI | None = None,
-                        turns: int = 6) -> tuple[str, int, int]:
-    """(the question rewritten to stand on its own, input tokens, output tokens), so that a follow-up such as
-    "something shorter?" reaches the pipeline with the earlier constraints. `history` holds dicts with a role
-    ('user' or 'assistant') and the text; only the last `turns` messages are sent. No history, no call."""
+                        turns: int = 6) -> tuple[str, bool, int, int]:
+    """(the question rewritten to stand on its own, whether it asks for new films, input tokens, output tokens),
+    so that a follow-up such as "something shorter?" reaches the pipeline with the earlier constraints. `history`
+    holds dicts with a role ('user' or 'assistant') and the text; only the last `turns` messages are sent.
+    No history, no call: a first question asks for new films by definition."""
     if not history:
-        return question, 0, 0
+        return question, True, 0, 0
     lines = [f"{'User' if m['role'] == 'user' else 'Guide'}: {m['text']}" for m in history[-turns:]]
     message = "Conversation:\n" + "\n".join(lines) + f"\n\nLatest message: {question}"
     reply, input_tokens, output_tokens = _ask_json(client or _openai(), STANDALONE_INSTRUCTIONS, message,
                                                    "standalone_question", STANDALONE_SCHEMA)
-    return reply["question"].strip() or question, input_tokens, output_tokens
+    return reply["question"].strip() or question, reply["new_films"], input_tokens, output_tokens
 

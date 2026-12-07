@@ -203,12 +203,15 @@ def show_reply(message: dict) -> None:
 
 def ask(question: str, history: list[dict]) -> dict:
     """Answer the latest message in the light of the conversation so far: a follow-up is first rewritten
-    into a question that stands on its own, then goes through the same pipeline as the evaluation."""
+    into a question that stands on its own, then goes through the same pipeline as the evaluation.
+    Answers default to three picks, and a request for more films leaves out every film already suggested."""
     collection, titles, settings = load_core()
     turns = [{"role": m["role"], "text": m["text"] if m["role"] == "user" else m["answer"]} for m in history]
     start = time.time()
-    standalone, _, _ = standalone_question(question, turns)
-    reply = answer_question(standalone, collection, catalog=titles, **settings)
+    standalone, new_films, _, _ = standalone_question(question, turns)
+    suggested = [catalog().loc[key, "title"] for m in history if m["role"] == "assistant" for key in m["films"]]
+    avoid = list(dict.fromkeys(suggested)) if new_films else None     # every film suggested so far, once
+    reply = answer_question(standalone, collection, catalog=titles, avoid=avoid, **settings)
     return {"role": "assistant", "answer": reply["answer"], "refused": reply["refused"],
             "films": films_in_reply(reply, catalog()), "sources": sources_in_reply(reply),
             "searched": standalone if norm(standalone) != norm(question) else None,
