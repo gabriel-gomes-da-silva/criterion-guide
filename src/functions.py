@@ -188,6 +188,34 @@ def build_index(documents: list[dict], path: Path = CHROMA_DIR, rebuild: bool = 
     return collection
 
 
+def update_index(documents: list[dict], path: Path = CHROMA_DIR) -> dict:
+    """Bring the index in line with `documents` without rebuilding it: embed only new or changed chunks,
+    give changed metadata to unchanged chunks (keeping their embeddings) and delete chunks that are gone.
+    Returns how many chunks were added or re-embedded, updated and deleted."""
+    import chromadb
+    collection = chromadb.PersistentClient(path=str(path)).get_or_create_collection(COLLECTION_NAME)
+    stored = collection.get(include=["documents", "metadatas"])
+    old = {i: (text, meta) for i, text, meta in zip(stored["ids"], stored["documents"], stored["metadatas"])}
+    new_ids = {d["chunk_id"] for d in documents}
+    embed = [d for d in documents if d["chunk_id"] not in old or old[d["chunk_id"]][0] != d["embed_text"]]
+    relabel = [d for d in documents if d["chunk_id"] in old and old[d["chunk_id"]][0] == d["embed_text"]
+               and old[d["chunk_id"]][1] != _chunk_metadata(d)]
+    gone = sorted(old.keys() - new_ids)
+    for start in range(0, len(gone), 2000):
+        collection.delete(ids=gone[start:start + 2000])
+    for start in range(0, len(embed), 2000):
+        batch = embed[start:start + 2000]
+        collection.upsert(ids=[d["chunk_id"] for d in batch], embeddings=_embed([d["embed_text"] for d in batch]),
+                          documents=[d["embed_text"] for d in batch], metadatas=[_chunk_metadata(d) for d in batch])
+    for start in range(0, len(relabel), 2000):
+        batch = relabel[start:start + 2000]
+        kept = collection.get(ids=[d["chunk_id"] for d in batch], include=["embeddings"])
+        vectors = dict(zip(kept["ids"], kept["embeddings"]))
+        collection.upsert(ids=[d["chunk_id"] for d in batch], embeddings=[vectors[d["chunk_id"]] for d in batch],
+                          documents=[d["embed_text"] for d in batch], metadatas=[_chunk_metadata(d) for d in batch])
+    return {"embedded": len(embed), "relabelled": len(relabel), "deleted": len(gone), "total": collection.count()}
+
+
 def _where(filters: dict | None, extra: list[dict] | None = None) -> dict | None:
     """Chroma filter for years, runtime, genre, country and director, plus any `extra` clauses. Empty values are ignored."""
     filters = filters or {}

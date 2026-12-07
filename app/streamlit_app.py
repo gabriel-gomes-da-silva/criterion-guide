@@ -301,6 +301,7 @@ def guide_page() -> None:
 # ------------------------------------------------------------------ one film
 
 FILM_LINKS = [("Criterion.com", "criterion_url"), ("Letterboxd", "letterboxd_url"), ("IMDb", "imdb_url"),
+              ("Metacritic", "metacritic_url"),
               ("TMDB", "tmdb_url"), ("Wikipedia", "wikipedia_url")]
 
 def film_page() -> None:
@@ -398,10 +399,10 @@ FILM_PAGE = st.Page(film_page, title="Film", url_path="film", visibility="hidden
 
 with st.sidebar:
     eyebrow("About")
-    st.write("A guide to the 1,928 films of the Criterion Collection. Answers come only from Wikipedia "
+    st.write(f"A guide to the {len(catalog()):,} films of the Criterion Collection. Answers come only from Wikipedia "
              "(the Criterion list and each film's article) and TMDB, retrieved and cited for every answer.")
     st.write("Follow-up questions build on the conversation, which lasts until you start a new one or close the page.")
-    st.write("It has a knowledge base up to November 2026 and no live information. "
+    st.write("It has a knowledge base up to December 2026 and no live information. "
              "How well a pick fits a mood is subjective and measured on TMDB keywords and Wikipedia plot descriptions.")
     st.caption(f" Developed by Gabriel Gomes da Silva, 2026. \n Wikipedia text: CC BY-SA 4.0. {TMDB_NOTICE}")
 

@@ -6,10 +6,14 @@
               data/raw/wikipedia/articles/*.html + *.json, articles_manifest.csv
   tmdb      genres, runtime, countries, languages, overview, keywords, directors, cast, poster URL
               data/processed/criterion_films_enriched.csv   <- the table the pipeline reads
-  criterion each film's page on criterion.com (its Criterion ID, from Wikidata) and, when TMDB has one,
-              the Criterion cover among the film's TMDB posters, picked by a vision model
-              adds criterion_id, criterion_url and criterion_poster_url to the same table, with each film's
-              IMDb and Letterboxd links (imdb_url, letterboxd_url) from its TMDB record
+  links     each film's page on criterion.com and Metacritic (their IDs, from Wikidata), IMDb and Letterboxd
+              (from its TMDB record) and, when TMDB has one, the Criterion cover among the film's TMDB posters,
+              picked by a vision model. Adds criterion_id, criterion_url, criterion_poster_url, imdb_url,
+              letterboxd_url and metacritic_url to the same table
+
+To add the films that joined the Collection since the last run, use update_collection.py: it fetches the
+list again, runs every stage (each one only downloads what is new) and updates the search index.
+Films that Criterion has announced but Wikipedia does not list yet go in data/manual_additions.csv.
 
 Everything is cached under data/raw/, so you can stop at any time and rerun to continue.
 
@@ -59,6 +63,8 @@ WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
 CRITERION_FILM_URL = "https://www.criterion.com/films/{}"   # Wikidata's link format for P9584
 IMDB_URL = "https://www.imdb.com/title/{}/"
 LETTERBOXD_URL = "https://letterboxd.com/tmdb/{}/"           # Letterboxd redirects a TMDB id to the film's page
+METACRITIC_URL = "https://www.metacritic.com/{}"            # Wikidata's link format for P1712, e.g. movie/seven-samurai
+MANUAL_ADDITIONS = Path("data/manual_additions.csv")        # films not on the Wikipedia list yet, one row each
 LIST_PAGE = "List_of_films_in_the_Criterion_Collection"
 COLLECTION_PAGE = "The Criterion Collection"
 PAUSE = 0.05     # seconds between requests
@@ -153,6 +159,20 @@ MANUAL_TMDB_TV_IDS = {
 }
 
 
+def manual_additions() -> pd.DataFrame:
+    """The rows of data/manual_additions.csv (title, year, director, country, film_spine, wiki_title, tmdb_id),
+    or an empty table. A TMDB id given there is used as a manual match."""
+    if not MANUAL_ADDITIONS.exists():
+        return pd.DataFrame(columns=["title", "year", "director", "country", "film_spine", "wiki_title", "tmdb_id"])
+    rows = pd.read_csv(MANUAL_ADDITIONS, comment="#", dtype={"title": str, "director": str, "country": str, "wiki_title": str})
+    return rows[rows["title"].notna() & rows["title"].str.strip().ne("")]
+
+
+for _, _row in manual_additions().iterrows():
+    if pd.notna(_row.get("tmdb_id")):
+        MANUAL_TMDB_IDS.setdefault(f"{_row['title']}|{int(_row['year']) if pd.notna(_row['year']) else ''}", int(_row["tmdb_id"]))
+
+
 # ------------------------------------------------------------------ shared helpers
 
 def norm(s) -> str:
@@ -207,9 +227,9 @@ def surnames(names) -> set[str]:
 
 # ==================================================================== STAGE 1: list
 
-def fetch_list_html(session: requests.Session) -> tuple[str, int]:
-    """(html, revision id) of the list page. One API request, cached to disk."""
-    if LIST_CACHE.exists():
+def fetch_list_html(session: requests.Session, refresh: bool = False) -> tuple[str, int]:
+    """(html, revision id) of the list page. One API request, cached to disk; `refresh` fetches it again."""
+    if LIST_CACHE.exists() and not refresh:
         d = load_cache(LIST_CACHE)
         return d["html"], d["revid"]
     data = get_json(session, WIKI_API, {
@@ -427,16 +447,33 @@ def build_films(app: pd.DataFrame) -> pd.DataFrame:
                              kind="stable").reset_index(drop=True)
 
 
-def stage_list() -> None:
+def add_manual_films(films: pd.DataFrame) -> pd.DataFrame:
+    """The list's films plus each row of data/manual_additions.csv that the list does not have yet
+    (same title and year), so a film drops out of that file's effect once Wikipedia lists it."""
+    extra = manual_additions()
+    if extra.empty:
+        return films
+    listed = set(zip(films["title"].map(norm), films["year"].astype("Int64")))
+    extra = extra.assign(year=extra["year"].astype("Int64"), film_spine=extra["film_spine"].astype("Int64"))
+    new = extra[[(norm(t), y) not in listed for t, y in zip(extra["title"], extra["year"])]]
+    if new.empty:
+        return films
+    new = new.assign(in_main_table=True, laserdisc_only=False, sets="", country=new["country"].fillna(""),
+                     wiki_title=new["wiki_title"].where(new["wiki_title"].notna(), None))
+    print(f"{len(new)} films added from {MANUAL_ADDITIONS}: {', '.join(new['title'])}")
+    return pd.concat([films, new[films.columns.intersection(new.columns)]], ignore_index=True)
+
+
+def stage_list(refresh: bool = False) -> None:
     print("== stage 1/4: Criterion film list ==")
-    html, revid = fetch_list_html(wiki_session())
+    html, revid = fetch_list_html(wiki_session(), refresh)
     app = parse_tables(html)
     # Drop these box sets before deduplication: a film also listed elsewhere keeps that appearance.
     excluded = app["set_name"].map(lambda value: any(norm(name) in norm(value) for name in EXCLUDED_BOX_SETS))
     app = split_combined_entries(app[~excluded].reset_index(drop=True))
     for col in ("film_spine", "set_spine", "year"):
         app[col] = app[col].astype("Int64")
-    films = build_films(app)
+    films = add_manual_films(build_films(app))
     films["revid"] = revid
     OUT.mkdir(parents=True, exist_ok=True)
     films.to_csv(FILMS_CSV, index=False)
@@ -748,9 +785,11 @@ COVER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["c
                 "properties": {"criterion_poster": {"type": ["integer", "null"]}}}
 
 
-def criterion_ids(session) -> tuple[dict, dict]:
-    """({Wikidata item: Criterion ID}, {TMDB movie id: Criterion ID}) for every item with a Criterion film ID (P9584)."""
-    query = ("SELECT ?item ?cid ?tmdb WHERE { ?item wdt:P9584 ?cid . OPTIONAL { ?item wdt:P4947 ?tmdb } }")
+def wikidata_film_ids(session, prop: str, prefix: str = "") -> tuple[dict, dict]:
+    """({Wikidata item: value}, {TMDB movie id: value}) for every item with property `prop`, such as the
+    Criterion film ID (P9584) or the Metacritic ID (P1712). `prefix` keeps only values that start with it."""
+    keep = f'FILTER(STRSTARTS(?cid, "{prefix}"))' if prefix else ""
+    query = f"SELECT ?item ?cid ?tmdb WHERE {{ ?item wdt:{prop} ?cid . OPTIONAL {{ ?item wdt:P4947 ?tmdb }} {keep} }}"
     data = get_json(session, WIKIDATA_SPARQL, {"query": query, "format": "json"})
     by_item, by_tmdb = {}, {}
     for row in data["results"]["bindings"]:
@@ -782,7 +821,7 @@ def criterion_cover(tm, client, model: str, tmdb_id: int, kind: str) -> str | No
 
 
 def stage_criterion() -> None:
-    print("== stage 4/4: Criterion, IMDb and Letterboxd links, Criterion covers ==")
+    print("== stage 4/4: links to Criterion.com, Metacritic, IMDb and Letterboxd, Criterion covers ==")
     from concurrent.futures import ThreadPoolExecutor
     from threading import Lock
     from openai import OpenAI
@@ -792,19 +831,25 @@ def stage_criterion() -> None:
         raise SystemExit("Set TMDB_TOKEN and OPENAI_API_KEY in .env or the environment.")
     enriched = OUT / "criterion_films_enriched.csv"
     films = pd.read_csv(enriched).drop(columns=["criterion_id", "criterion_url", "criterion_poster_url", "imdb_url",
-                                                "letterboxd_url"], errors="ignore")
+                                                "letterboxd_url", "metacritic_url"], errors="ignore")
     man = pd.read_csv(MANIFEST)[["requested_title", "wikibase_item"]].drop_duplicates("requested_title")
     items = films["wiki_title"].map(man.set_index("requested_title")["wikibase_item"])
     shared = films["wiki_title"].duplicated(keep=False)          # an article about a box set is no film's own item
     high = films["match_confidence"].eq("high")
 
-    by_item, by_tmdb = criterion_ids(wiki_session())
-    ids = [by_tmdb.get(int(t)) if confident and pd.notna(t) else None for t, confident in zip(films["tmdb_id"], high)]
-    ids = [cid or (by_item.get(item) if isinstance(item, str) and not is_shared else None)
-           for cid, item, is_shared in zip(ids, items, shared)]
+    def film_ids(prop: str, prefix: str = "") -> list:
+        """Each film's value of a Wikidata property: through its TMDB match, else through its own article's item."""
+        by_item, by_tmdb = wikidata_film_ids(wiki_session(), prop, prefix)
+        ids = [by_tmdb.get(int(t)) if confident and pd.notna(t) else None for t, confident in zip(films["tmdb_id"], high)]
+        return [found or (by_item.get(item) if isinstance(item, str) and not is_shared else None)
+                for found, item, is_shared in zip(ids, items, shared)]
+
+    ids = film_ids("P9584")
     films["criterion_id"] = pd.array([int(c) if c else None for c in ids], dtype="Int64")
     films["criterion_url"] = [CRITERION_FILM_URL.format(c) if c else None for c in ids]
-    print(f"criterion.com links: {films['criterion_url'].notna().sum()}/{len(films)} films")
+    films["metacritic_url"] = [METACRITIC_URL.format(m) if m else None for m in film_ids("P1712", "movie/")]
+    print(f"criterion.com links: {films['criterion_url'].notna().sum()}/{len(films)} films, "
+          f"Metacritic links: {films['metacritic_url'].notna().sum()}")
 
     kinds = {v["tmdb_id"]: v["kind"] for v in load_cache(RAW_TMDB / "id_map.json").values() if v["tmdb_id"]}
     imdb_ids = [load_cache(RAW_TMDB / f"movie_{int(t)}.json").get("imdb_id") if confident and pd.notna(t)

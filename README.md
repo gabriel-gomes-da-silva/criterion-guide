@@ -161,7 +161,15 @@ The app opens at `http://localhost:8501`. It has four pages:
 - **Guide**, a chat where you ask for films. Answers link to each film's page and list their sources, and follow-up questions keep the context.
 - **Catalog**, every film in alphabetical order, as a poster grid or a list, filtered by country, decade and genre.
 - **Search**, by title or director.
-- **Film pages**, with the poster (the Criterion cover when TMDB has one), director, year, overview and links to Criterion.com, Letterboxd, IMDb, TMDB and Wikipedia.
+- **Film pages**, with the poster (the Criterion cover when TMDB has one), director, year, overview and links to Criterion.com, Letterboxd, IMDb, Metacritic, TMDB and Wikipedia.
+
+**Adding new films.** Criterion adds films every month. To bring them in, run:
+
+```bash
+python update_collection.py            # add --upload to send the new files to the deployed app's dataset
+```
+
+It fetches Wikipedia's list again and runs every download stage, which only fetch what is new. It then rebuilds the chunks and updates the index in place, embedding only the new or changed chunks. It ends by listing the films added. A film Criterion has announced but Wikipedia does not list yet can go in [`data/manual_additions.csv`](data/manual_additions.csv), one row per film (title and year at least), followed by `python update_collection.py --no-refresh`. The evaluation runs are not repeated, so the scores in the notebooks describe the 1,928-film build.
 
 **Fonts.** The app's look uses licensed fonts (Extenda 30 Deca and ITC Franklin Gothic) that are not in the public repository. The deployed app downloads them from the private dataset, with the index. Without them it falls back to free Google Fonts, and everything works the same. See [`app/static/fonts/README.md`](app/static/fonts/README.md).
 
@@ -192,13 +200,15 @@ The public app caps its cost at 20 questions per visit and 500 per day for the w
 .
 ├── README.md                          this file
 ├── requirements.txt
-├── download_data.py                   fetches the Criterion list, Wikipedia and TMDB
+├── download_data.py                   fetches the Criterion list, Wikipedia, TMDB and the film links
+├── update_collection.py               adds the films that joined the Collection since the last run
 ├── .streamlit/config.toml             the app's theme
 ├── app/
 │   ├── streamlit_app.py               the app
 │   └── static/fonts/                  the licensed fonts go here (gitignored)
 ├── data/
 │   ├── evaluation_set.csv             the 30 questions, written before the build
+│   ├── manual_additions.csv           films not on Wikipedia's list yet
 │   ├── raw/                           downloads, gitignored
 │   └── processed/                     tables, chunks and saved runs, gitignored
 ├── models/                            Chroma index and config.json, gitignored

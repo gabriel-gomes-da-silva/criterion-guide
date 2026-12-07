@@ -1,0 +1,7 @@
+# Films that have joined the Criterion Collection but are not on Wikipedia's list yet.
+# One row per film. title and year are required; leave any other column empty if unknown.
+# wiki_title: the film's English Wikipedia article title, to download its article.
+# tmdb_id: the number in the film's TMDB address (themoviedb.org/movie/<tmdb_id>), to skip the automatic match.
+# A row stops counting once Wikipedia lists the same title and year, so it is safe to leave it here.
+# Then run: python update_collection.py
+title,year,director,country,film_spine,wiki_title,tmdb_id
