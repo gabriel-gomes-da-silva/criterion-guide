@@ -353,13 +353,27 @@ THREE_PICKS_RULE = """
 
 Give exactly three picks for any question that asks for films: a recommendation, "some films", "a few films", "what else
 should I watch" or "which films". Give another number only when the question asks for a specific number or for every film.
-Name each of the three picks in the answer."""
+Name each of the three picks in the answer.
+Soft qualities such as a mood ("gentle", "uplifting"), a theme or a style are preferences, not conditions. When fewer than
+three films in the sources fit every part of the question, fill the three picks with the closest fits from the sources that
+still meet its hard conditions (years, country, genre, director, runtime). Put the best fit first, and let each looser pick's
+reason say honestly how it fits. Give fewer than three only when the sources hold fewer than three films that meet the hard
+conditions."""
 
 ANSWER_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["answer", "picks", "sources", "refused"],
     "properties": {"answer": {"type": "string"}, "picks": {"type": "array", "items": {"type": "string"}},
                    "sources": {"type": "array", "items": {"type": "string"}}, "refused": {"type": "boolean"}},
 }
+
+REASONS_RULE = """
+
+- reasons: for each pick, in the same order, one short sentence, from the sources, on why it is a good pick for this
+  question: what in the film matches what the question asks for. Do not repeat the title or reveal the ending.
+  Give an empty string for a pick that answers a question about a single fact."""
+
+REASONS_SCHEMA = {**ANSWER_SCHEMA, "required": [*ANSWER_SCHEMA["required"], "reasons"],
+                  "properties": {**ANSWER_SCHEMA["properties"], "reasons": {"type": "array", "items": {"type": "string"}}}}
 
 
 def _ask_json(client: OpenAI, instructions: str, message: str, name: str, schema: dict) -> tuple[dict, int, int]:
@@ -385,16 +399,17 @@ def catalog_titles(collection) -> set[str]:
 
 def generate_answer(question: str, retrieved: list[dict], client: OpenAI | None = None, catalog: set[str] | None = None,
                     runtime_header: bool = False, firm_picks: bool = False, three_picks: bool = True,
-                    avoid: list[str] | None = None) -> dict:
+                    avoid: list[str] | None = None, reasons: bool = True) -> dict:
     """The grounded answer to a question from its retrieved chunks, with the cited ids, tokens and time.
+    With `reasons`, the reply also gives one sentence per pick on why it fits the question (REASONS_RULE).
     With `catalog`, a named film outside the Collection triggers one retry, and any that remains is removed.
     `runtime_header` shows each source's runtime to the model, `firm_picks` adds FIRM_PICKS_RULE to the prompt
     and `three_picks` adds THREE_PICKS_RULE. Films in `avoid` (already suggested) are named as off limits and
     removed from the picks if the model gives them anyway."""
     start = time.time()
     if not retrieved:
-        return {"answer": "I don't know: no film in the Collection meets those conditions.", "picks": [], "refused": True,
-                "cited_ids": [], "titles_removed": [], "input_tokens": 0, "output_tokens": 0, "seconds": 0.0}
+        return {"answer": "I don't know: no film in the Collection meets those conditions.", "picks": [], "reasons": [],
+                "refused": True, "cited_ids": [], "titles_removed": [], "input_tokens": 0, "output_tokens": 0, "seconds": 0.0}
     client = client or _openai()
     labels = {f"S{n}": chunk for n, chunk in enumerate(retrieved, 1)}
     def header(label: str, chunk: dict) -> str:
@@ -402,16 +417,20 @@ def generate_answer(question: str, retrieved: list[dict], client: OpenAI | None 
         return f"[{label}] Runtime: {runtime} minutes" if runtime else f"[{label}]"
 
     context = "\n\n".join(f"{header(label, chunk)}\n{chunk['text']}" for label, chunk in labels.items())
-    instructions = ANSWER_INSTRUCTIONS + (FIRM_PICKS_RULE if firm_picks else "") + (THREE_PICKS_RULE if three_picks else "")
+    instructions = (ANSWER_INSTRUCTIONS + (REASONS_RULE if reasons else "") + (FIRM_PICKS_RULE if firm_picks else "")
+                    + (THREE_PICKS_RULE if three_picks else ""))
+    schema = REASONS_SCHEMA if reasons else ANSWER_SCHEMA
     off_limits = f"\n\nAlready suggested, so do not pick or name these films: {'; '.join(avoid)}." if avoid else ""
     message = f"Question: {question}{off_limits}\n\nSources:\n\n{context}"
-    reply, input_tokens, output_tokens = _ask_json(client, instructions, message, "film_answer", ANSWER_SCHEMA)
+    reply, input_tokens, output_tokens = _ask_json(client, instructions, message, "film_answer", schema)
+    reply["picks_given"] = list(reply["picks"])                 # the reasons follow this order, before any pick is removed
     removed: list[str] = []
     if catalog:
         outside = [p for p in reply["picks"] if norm(p) not in catalog]
         if outside:
             reminder = f"\n\nThese films are not in the Collection, so do not name them anywhere: {', '.join(outside)}."
-            reply, more_input, more_output = _ask_json(client, instructions, message + reminder, "film_answer", ANSWER_SCHEMA)
+            reply, more_input, more_output = _ask_json(client, instructions, message + reminder, "film_answer", schema)
+            reply["picks_given"] = list(reply["picks"])
             input_tokens, output_tokens = input_tokens + more_input, output_tokens + more_output
             removed = list(dict.fromkeys([*outside, *(p for p in reply["picks"] if norm(p) not in catalog)]))
             reply["picks"] = [p for p in reply["picks"] if norm(p) in catalog]
@@ -422,24 +441,28 @@ def generate_answer(question: str, retrieved: list[dict], client: OpenAI | None 
     if avoid:
         repeated = {norm(title) for title in avoid}
         reply["picks"] = [p for p in reply["picks"] if norm(p) not in repeated]
-    return {"answer": reply["answer"], "picks": reply["picks"], "refused": reply["refused"],
+    reason_of = {norm(pick): reason.strip() for pick, reason in zip(reply["picks_given"], reply.get("reasons", []))}
+    return {"answer": reply["answer"], "picks": reply["picks"], "reasons": [reason_of.get(norm(p), "") for p in reply["picks"]],
+            "refused": reply["refused"],
             "cited_ids": [labels[s]["id"] for s in reply["sources"] if s in labels], "titles_removed": removed,
             "input_tokens": input_tokens, "output_tokens": output_tokens, "seconds": round(time.time() - start, 2)}
 
 
 def answer_question(question: str, collection, k: int = 5, client: OpenAI | None = None, catalog: set[str] | None = None,
                     hybrid: bool = False, runtime_header: bool = False, firm_picks: bool = False, tool: bool = False,
-                    three_picks: bool = True, avoid: list[str] | None = None) -> dict:
+                    three_picks: bool = True, avoid: list[str] | None = None, reasons: bool = True) -> dict:
     """Retrieve, prompt and answer; return the answer, the cited ids, the retrieved ids and the tokens.
     With `tool`, list and count questions on catalog fields are answered by catalog_lookup instead.
-    `three_picks` makes three picks the default, and films in `avoid` are kept out of the sources and the picks."""
+    `three_picks` makes three picks the default, films in `avoid` are kept out of the sources and the picks,
+    and `reasons` adds one sentence per pick on why it fits."""
     client = client or _openai()
     start = time.time()
     filters, input_tokens, output_tokens = extract_filters(question, client)
     reply = catalog_lookup(filters, collection) if tool else None
     exclude = {norm(title) for title in avoid} if avoid else None
     retrieved = reply["retrieved"] if reply else retrieve(question, collection, k, filters, hybrid, exclude)
-    reply = reply or generate_answer(question, retrieved, client, catalog, runtime_header, firm_picks, three_picks, avoid)
+    reply = reply or generate_answer(question, retrieved, client, catalog, runtime_header, firm_picks, three_picks, avoid,
+                                     reasons)
     input_tokens, output_tokens = input_tokens + reply["input_tokens"], output_tokens + reply["output_tokens"]
     return {**reply, "question": question, "filters": filters, "retrieved_ids": [chunk["id"] for chunk in retrieved],
             "retrieved": retrieved, "input_tokens": input_tokens, "output_tokens": output_tokens,
@@ -767,21 +790,28 @@ def filter_catalog(catalog: pd.DataFrame, countries: list[str] = (), decades: li
     return catalog[keep]
 
 
-def films_in_reply(reply: dict, catalog: pd.DataFrame) -> list[str]:
-    """The film_key of each pick in an answer. A pick is matched to the retrieved chunk of the same title first,
-    so that two films with one title (a remake, for example) resolve to the one the answer drew on."""
+def reasons_by_film(reply: dict, catalog: pd.DataFrame) -> dict[str, str]:
+    """{film_key: why it is a good pick} for each pick in an answer, in the answer's order; the reason is empty
+    when the answer gives none. A pick is matched to the retrieved chunk of the same title first, so that two
+    films with one title (a remake, for example) resolve to the one the answer drew on."""
     by_title = {norm(chunk["metadata"].get("title", "")): chunk["metadata"] for chunk in reply.get("retrieved", [])
                 if chunk["metadata"].get("film_id")}
-    keys = []
-    for pick in reply.get("picks", []):
+    reasons = reply.get("reasons") or []
+    found: dict[str, str] = {}
+    for n, pick in enumerate(reply.get("picks", [])):
         meta = by_title.get(norm(pick))
         key = film_key(meta["title"], meta.get("year")) if meta else None
         if key not in catalog.index:
             same_title = catalog.index[catalog["sort_title"] == norm(pick)]
             key = same_title[0] if len(same_title) else None
-        if key and key not in keys:
-            keys.append(key)
-    return keys
+        if key and key not in found:
+            found[key] = reasons[n] if n < len(reasons) else ""
+    return found
+
+
+def films_in_reply(reply: dict, catalog: pd.DataFrame) -> list[str]:
+    """The film_key of each pick in an answer (see reasons_by_film)."""
+    return list(reasons_by_film(reply, catalog))
 
 
 def sources_in_reply(reply: dict) -> list[dict]:

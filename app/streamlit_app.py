@@ -68,6 +68,7 @@ p.row-number { width: 2.5em; margin: 0; text-align: right; font-variant-numeric:
 .st-key-examples button:not(:hover) p { color: rgba(255, 255, 255, 0.6); }   /* the tagline's gray, until hovered */
 p.notice { background-color: rgba(180, 132, 30, 0.15); border: 1px solid rgba(180, 132, 30, 0.45);   /* a message box in shades of the gold */
            color: #e0b65a; border-radius: 8px; padding: 0.9rem 1rem; }
+p.pick-reason { margin: -0.6rem 0 0.6rem 0.75rem; color: rgba(255, 255, 255, 0.7); font-size: calc(0.875rem * 1.1) !important; }
 p.tagline { font-size: 22px !important; line-height: 1.3; color: rgba(255, 255, 255, 0.6); }
 /* Catalog grid: each poster and title is one card. The film link is stretched over the whole card, so a click anywhere
    opens the film page in the same session, and the card lifts on hover. */
@@ -219,8 +220,11 @@ def show_reply(message: dict) -> None:
     st.markdown(message["answer"])
     if message["films"]:
         eyebrow("Films in this answer")
+        reasons = message.get("reasons", {})
         for key in message["films"]:
             film_link(key)
+            if reasons.get(key):
+                st.markdown(f'<p class="pick-reason">{html.escape(reasons[key])}</p>', unsafe_allow_html=True)
     if message["sources"]:
         with st.expander(f"Sources ({len(message['sources'])})"):
             for source in message["sources"]:
@@ -240,8 +244,9 @@ def ask(question: str, history: list[dict]) -> dict:
     suggested = [catalog().loc[key, "title"] for m in history if m["role"] == "assistant" for key in m["films"]]
     avoid = list(dict.fromkeys(suggested)) if new_films else None     # every film suggested so far, once
     reply = answer_question(standalone, collection, catalog=titles, avoid=avoid, **settings)
+    reasons = reasons_by_film(reply, catalog())
     return {"role": "assistant", "answer": reply["answer"], "refused": reply["refused"],
-            "films": films_in_reply(reply, catalog()), "sources": sources_in_reply(reply),
+            "films": list(reasons), "reasons": reasons, "sources": sources_in_reply(reply),
             "searched": standalone if norm(standalone) != norm(question) else None,
             "seconds": time.time() - start}
 
