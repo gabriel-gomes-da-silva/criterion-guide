@@ -12,6 +12,7 @@ import datetime
 import html
 import os
 import random
+import re
 import sys
 import threading
 import time
@@ -314,8 +315,10 @@ def film_link(key: str, label: str | None = None) -> None:
 # ------------------------------------------------------------------ the guide (chatbot)
 
 def show_reply(message: dict) -> None:
-    """One answer: the text, links to the films it names, its sources, and its cost and time."""
+    """One answer: the text, a tip when rephrasing would help, links to the films it names, its sources, and its time."""
     st.markdown(message["answer"])
+    if message.get("tip"):
+        st.markdown(f'<p class="notice">{html.escape(message["tip"])}</p>', unsafe_allow_html=True)
     if message["films"]:
         eyebrow("Films in this answer")
         reasons = message.get("reasons", {})
@@ -331,6 +334,27 @@ def show_reply(message: dict) -> None:
     st.caption(f"{searched}{message['seconds']:.1f} s")
 
 
+SIMILAR_CUES = r"\b(like|similar|vein|fans?|loved?|liked|enjoyed|adored|resembles?|reminds?)\b"
+RECOMMEND_CUES = r"\b(recommend|suggest|what else|watch next|more films|other films|films? such as)\b"
+
+def rephrase_tip(question: str, reply: dict) -> str | None:
+    """A tip for a question the guide could not answer because it names a film: the search then finds mostly that
+    film's own pages, with no other film to suggest. Describing what the visitor liked about it works better."""
+    titles = [chunk["metadata"].get("title", "") for chunk in reply.get("retrieved", [])]
+    if not reply["refused"] or not titles:
+        return None
+    named = max(set(titles), key=titles.count)                # the film most of the sources are about
+    asked, film = norm(question), norm(named)
+    if titles.count(named) < len(titles) / 2 or film not in asked:
+        return None
+    before = asked[:asked.index(film)]                        # "films like X", "I loved X": the cue comes before the title
+    if not (re.search(SIMILAR_CUES, before) or re.search(RECOMMEND_CUES, asked)):
+        return None                                           # a question about the film itself, which naming it suits
+    return (f"Tip: the guide finds films by what they are about, so naming {named} mostly brings up {named} itself. "
+            "Try describing what you liked about it, such as its mood, themes, setting, era, country or director. "
+            "For example: \"a slow, dreamlike film about longing, set in a city at night\".")
+
+
 def ask(question: str, history: list[dict]) -> dict:
     """Answer the latest message in the light of the conversation so far: a follow-up is first rewritten
     into a question that stands on its own, then goes through the same pipeline as the evaluation.
@@ -344,7 +368,7 @@ def ask(question: str, history: list[dict]) -> dict:
     reply = answer_question(standalone, collection, catalog=titles, avoid=avoid, **settings)
     reasons = reasons_by_film(reply, catalog())
     return {"role": "assistant", "answer": reply["answer"], "refused": reply["refused"],
-            "films": list(reasons), "reasons": reasons, "sources": sources_in_reply(reply),
+            "tip": rephrase_tip(standalone, reply), "films": list(reasons), "reasons": reasons, "sources": sources_in_reply(reply),
             "searched": standalone if norm(standalone) != norm(question) else None,
             "seconds": time.time() - start}
 
