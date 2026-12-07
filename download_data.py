@@ -842,6 +842,19 @@ def stage_tmdb() -> None:
 
 # ==================================================================== STAGE 4: Criterion links and covers
 
+MANUAL_COVERS = {           # "kind/TMDB id" -> TMDB poster path, Criterion covers picked by eye where the vision check misses
+    "movie/16093": "/yclNMUfuuhAce9NFvuQVG23lNxE.jpg",    # Carnival of Souls: logo and spine bar
+    "movie/21135": "/kAclu6qIyyqmwhRUFD2Bt7Fpwuy.jpg",    # L'eclisse: Criterion's art, without the logo
+    "movie/29369": "/c4SDhdZlKA03flhd4ssO3Opm8Xa.jpg",    # Made in U.S.A.: Criterion's art, without the logo
+    # Chosen by hand from TMDB posters without the logo
+    "movie/42691": "/nsiMn34lwFaeBveglJ6gLvswunL.jpg",    # Oedipus Rex: the boy in a flower crown, handwritten title
+    "movie/661914": "/kU0fzhFv87oYcxWAyYHJkRbkPC0.jpg",    # One Night in Miami...: illustration of the four men
+    "movie/43739": "/uIsz7lwQ5zQmaYKtfd7JlX56vhH.jpg",    # Love Affair: Dunne and Boyer, Empire State Building
+    "movie/25625": "/pro4OiTibouFxb6O5GhddSUImI7.jpg",    # Multiple Maniacs: Divine's grin, red title
+    "movie/43798": "/rwAdJa2xQgk8lTkzJDcJaMbS5ex.jpg",    # That Hamilton Woman: Leigh reclining, cursive title
+    "movie/32317": "/vgZFmi6Mnqp3kYIGCwcQFP254XW.jpg",    # Le Million: the couple among flowers
+    "movie/4595": "/x1wwNdrBywcmZSfIsO8qcaZxYWR.jpg",    # Jour de fête: the postman and his bicycle
+}
 POSTER_BATCH = 20       # posters per vision request
 MAX_POSTERS = 100       # English or textless posters sent to the vision model per film, most-voted first: new covers have few votes
 VISION_WORKERS = 8
@@ -946,6 +959,7 @@ def stage_criterion() -> None:
     client, lock = OpenAI(), Lock()
     covers_path = RAW_TMDB / "criterion_covers.json"
     covers = load_cache(covers_path)                              # "kind/id" -> file path or None, so a rerun resumes
+    covers.update(MANUAL_COVERS)                                  # picked by eye: never sent to the vision check
     todo = sorted({f"{kinds.get(int(t), 'movie')}/{int(t)}" for t, confident in zip(films["tmdb_id"], high)
                    if confident and pd.notna(t)} - covers.keys())
 
