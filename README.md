@@ -161,7 +161,7 @@ The app opens at `http://localhost:8501`. It has four pages:
 - **Guide**, a chat where you ask for films. Answers link to each film's page and list their sources, and follow-up questions keep the context.
 - **Catalog**, every film in alphabetical order, as a poster grid or a list, filtered by country, decade and genre.
 - **Search**, by title or director.
-- **Film pages**, with the poster, director, year, overview and links to TMDB and Wikipedia.
+- **Film pages**, with the poster (the Criterion cover when TMDB has one), director, year, overview and links to Criterion.com, Letterboxd, IMDb, TMDB and Wikipedia.
 
 **Fonts.** The app's look uses licensed fonts (Extenda 30 Deca and ITC Franklin Gothic) that are not in the public repository. The deployed app downloads them from the private dataset, with the index. Without them it falls back to free Google Fonts, and everything works the same. See [`app/static/fonts/README.md`](app/static/fonts/README.md).
 

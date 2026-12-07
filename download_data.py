@@ -6,12 +6,17 @@
               data/raw/wikipedia/articles/*.html + *.json, articles_manifest.csv
   tmdb      genres, runtime, countries, languages, overview, keywords, directors, cast, poster URL
               data/processed/criterion_films_enriched.csv   <- the table the pipeline reads
+  criterion each film's page on criterion.com (its Criterion ID, from Wikidata) and, when TMDB has one,
+              the Criterion cover among the film's TMDB posters, picked by a vision model
+              adds criterion_id, criterion_url and criterion_poster_url to the same table, with each film's
+              IMDb and Letterboxd links (imdb_url, letterboxd_url) from its TMDB record
 
 Everything is cached under data/raw/, so you can stop at any time and rerun to continue.
 
 Setup
   pip install requests beautifulsoup4 pandas python-dotenv
-  put TMDB_TOKEN=<your TMDB read access token> in .env
+  put TMDB_TOKEN=<your TMDB read access token> in .env, and OPENAI_API_KEY for the criterion stage
+  (one vision request per film, about $1.20 for the whole catalog, cached)
 
 Films are matched to TMDB by their Wikidata item (TMDb ID, then IMDb ID), then by title search with
 the director confirmed. To fix a wrong match, add "Title|year" to MANUAL_TMDB_IDS and rerun.
@@ -19,7 +24,8 @@ the director confirmed. To fix a wrong match, add "Title|year" to MANUAL_TMDB_ID
 Licences and attribution
   Wikipedia text: CC BY-SA. Credit Wikipedia and keep each article's title + revision id.
   TMDB: non-commercial use; "This product uses the TMDB API but is not endorsed or certified by TMDB."
-  Poster images are not downloaded, only their URLs on TMDB's image server.
+  Poster images are not downloaded, only their URLs on TMDB's image server. A Criterion cover is used only
+  when it is one of the film's posters on TMDB; nothing is taken from criterion.com, which is only linked to.
 """
 from __future__ import annotations
 
@@ -49,6 +55,10 @@ WIKI_API = "https://en.wikipedia.org/w/api.php"
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 TMDB_API = "https://api.themoviedb.org/3"
 POSTER_BASE = "https://image.tmdb.org/t/p/w780"
+WIKIDATA_SPARQL = "https://query.wikidata.org/sparql"
+CRITERION_FILM_URL = "https://www.criterion.com/films/{}"   # Wikidata's link format for P9584
+IMDB_URL = "https://www.imdb.com/title/{}/"
+LETTERBOXD_URL = "https://letterboxd.com/tmdb/{}/"           # Letterboxd redirects a TMDB id to the film's page
 LIST_PAGE = "List_of_films_in_the_Criterion_Collection"
 COLLECTION_PAGE = "The Criterion Collection"
 PAUSE = 0.05     # seconds between requests
@@ -418,7 +428,7 @@ def build_films(app: pd.DataFrame) -> pd.DataFrame:
 
 
 def stage_list() -> None:
-    print("== stage 1/3: Criterion film list ==")
+    print("== stage 1/4: Criterion film list ==")
     html, revid = fetch_list_html(wiki_session())
     app = parse_tables(html)
     # Drop these box sets before deduplication: a film also listed elsewhere keeps that appearance.
@@ -503,7 +513,7 @@ def download_article(session, title: str, year=None, director=None) -> dict:
 
 
 def stage_articles() -> None:
-    print("== stage 2/3: Wikipedia articles ==")
+    print("== stage 2/4: Wikipedia articles ==")
     ARTICLES.mkdir(parents=True, exist_ok=True)
     films = pd.read_csv(FILMS_CSV)
     films = films[films["wiki_title"].notna()].drop_duplicates("wiki_title")
@@ -676,7 +686,7 @@ def confidence(row: dict, method: str, tmdb: dict) -> str:
 
 
 def stage_tmdb() -> None:
-    print("== stage 3/3: TMDB metadata ==")
+    print("== stage 3/4: TMDB metadata ==")
     token = os.environ.get("TMDB_TOKEN")
     if not token:
         raise SystemExit("Set TMDB_TOKEN (your TMDB read access token) in .env or the environment.")
@@ -726,8 +736,118 @@ def stage_tmdb() -> None:
     print("match confidence:\n", out["match_confidence"].value_counts().to_string())
 
 
+# ==================================================================== STAGE 4: Criterion links and covers
+
+MAX_POSTERS = 20        # the most-voted English or textless posters sent to the vision model per film
+VISION_WORKERS = 8
+COVER_PROMPT = ("These are numbered posters of one film. Which one is the cover of a Criterion Collection release? "
+                "Criterion covers carry the Criterion logo, a 'C' in a circle or square, with the words THE CRITERION "
+                "COLLECTION, often on the spine with a spine number. Answer with the number of the clearest Criterion "
+                "cover, or null if no poster shows the Criterion logo.")
+COVER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["criterion_poster"],
+                "properties": {"criterion_poster": {"type": ["integer", "null"]}}}
+
+
+def criterion_ids(session) -> tuple[dict, dict]:
+    """({Wikidata item: Criterion ID}, {TMDB movie id: Criterion ID}) for every item with a Criterion film ID (P9584)."""
+    query = ("SELECT ?item ?cid ?tmdb WHERE { ?item wdt:P9584 ?cid . OPTIONAL { ?item wdt:P4947 ?tmdb } }")
+    data = get_json(session, WIKIDATA_SPARQL, {"query": query, "format": "json"})
+    by_item, by_tmdb = {}, {}
+    for row in data["results"]["bindings"]:
+        cid = row["cid"]["value"]
+        by_item[row["item"]["value"].rsplit("/", 1)[-1]] = cid
+        if "tmdb" in row and row["tmdb"]["value"].isdigit():
+            by_tmdb[int(row["tmdb"]["value"])] = cid
+    return by_item, by_tmdb
+
+
+def criterion_cover(tm, client, model: str, tmdb_id: int, kind: str) -> str | None:
+    """The file path of the film's Criterion cover among its TMDB posters, or None."""
+    path = RAW_TMDB / f"images_{kind}_{tmdb_id}.json"
+    images = load_cache(path) if path.exists() else None
+    if images is None:
+        images = get_json(tm, f"{TMDB_API}/{kind}/{tmdb_id}/images", {"include_image_language": "en,null"}) or {}
+        save_cache(path, images)
+    posters = sorted(images.get("posters", []), key=lambda p: -p["vote_count"])[:MAX_POSTERS]
+    if not posters:
+        return None
+    content = [{"type": "input_text", "text": COVER_PROMPT}]
+    for n, poster in enumerate(posters, 1):
+        content += [{"type": "input_text", "text": f"Poster {n}"},
+                    {"type": "input_image", "image_url": f"https://image.tmdb.org/t/p/w342{poster['file_path']}", "detail": "low"}]
+    response = client.responses.create(model=model, input=[{"role": "user", "content": content}],
+                                       text={"format": {"type": "json_schema", "name": "cover", "strict": True, "schema": COVER_SCHEMA}})
+    n = json.loads(response.output_text)["criterion_poster"]
+    return posters[n - 1]["file_path"] if n and 1 <= n <= len(posters) else None
+
+
+def stage_criterion() -> None:
+    print("== stage 4/4: Criterion, IMDb and Letterboxd links, Criterion covers ==")
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Lock
+    from openai import OpenAI
+    from src.functions import LLM_MODEL
+    token = os.environ.get("TMDB_TOKEN")
+    if not token or not os.environ.get("OPENAI_API_KEY"):
+        raise SystemExit("Set TMDB_TOKEN and OPENAI_API_KEY in .env or the environment.")
+    enriched = OUT / "criterion_films_enriched.csv"
+    films = pd.read_csv(enriched).drop(columns=["criterion_id", "criterion_url", "criterion_poster_url", "imdb_url",
+                                                "letterboxd_url"], errors="ignore")
+    man = pd.read_csv(MANIFEST)[["requested_title", "wikibase_item"]].drop_duplicates("requested_title")
+    items = films["wiki_title"].map(man.set_index("requested_title")["wikibase_item"])
+    shared = films["wiki_title"].duplicated(keep=False)          # an article about a box set is no film's own item
+    high = films["match_confidence"].eq("high")
+
+    by_item, by_tmdb = criterion_ids(wiki_session())
+    ids = [by_tmdb.get(int(t)) if confident and pd.notna(t) else None for t, confident in zip(films["tmdb_id"], high)]
+    ids = [cid or (by_item.get(item) if isinstance(item, str) and not is_shared else None)
+           for cid, item, is_shared in zip(ids, items, shared)]
+    films["criterion_id"] = pd.array([int(c) if c else None for c in ids], dtype="Int64")
+    films["criterion_url"] = [CRITERION_FILM_URL.format(c) if c else None for c in ids]
+    print(f"criterion.com links: {films['criterion_url'].notna().sum()}/{len(films)} films")
+
+    kinds = {v["tmdb_id"]: v["kind"] for v in load_cache(RAW_TMDB / "id_map.json").values() if v["tmdb_id"]}
+    imdb_ids = [load_cache(RAW_TMDB / f"movie_{int(t)}.json").get("imdb_id") if confident and pd.notna(t)
+                and kinds.get(int(t), "movie") == "movie" else None for t, confident in zip(films["tmdb_id"], high)]
+    films["imdb_url"] = [IMDB_URL.format(i) if i else None for i in imdb_ids]
+    films["letterboxd_url"] = [LETTERBOXD_URL.format(int(t)) if confident and pd.notna(t) and kinds.get(int(t), "movie") == "movie"
+                               else None for t, confident in zip(films["tmdb_id"], high)]   # Letterboxd lists films, not series
+    print(f"IMDb links: {films['imdb_url'].notna().sum()}, Letterboxd links: {films['letterboxd_url'].notna().sum()}")
+    tm = requests.Session()
+    tm.headers.update({"Authorization": f"Bearer {token}", "accept": "application/json", "User-Agent": USER_AGENT})
+    client, lock = OpenAI(), Lock()
+    covers_path = RAW_TMDB / "criterion_covers.json"
+    covers = load_cache(covers_path)                              # "kind/id" -> file path or None, so a rerun resumes
+    todo = sorted({f"{kinds.get(int(t), 'movie')}/{int(t)}" for t, confident in zip(films["tmdb_id"], high)
+                   if confident and pd.notna(t)} - covers.keys())
+
+    def check(key: str) -> None:
+        kind, tmdb_id = key.split("/")
+        try:
+            found = criterion_cover(tm, client, LLM_MODEL, int(tmdb_id), kind)
+        except Exception as error:                                # left out of the cache, so a rerun tries again
+            print(f"  {key}: {error}")
+            return
+        with lock:
+            covers[key] = found
+            if len(covers) % 50 == 0:
+                save_cache(covers_path, covers)
+                print(f"{len(covers)} films checked")
+
+    with ThreadPoolExecutor(VISION_WORKERS) as pool:
+        list(pool.map(check, todo))
+    save_cache(covers_path, covers)
+
+    films["criterion_poster_url"] = [
+        f"{POSTER_BASE}{covers[key]}" if confident and pd.notna(t) and covers.get(key := f"{kinds.get(int(t), 'movie')}/{int(t)}")
+        else None for t, confident in zip(films["tmdb_id"], high)]
+    films.to_csv(enriched, index=False)
+    print(f"Criterion covers: {films['criterion_poster_url'].notna().sum()}/{len(films)} films")
+
+
 if __name__ == "__main__":
     stage_list()
     stage_articles()
     stage_tmdb()
+    stage_criterion()
     print("\ndone.")

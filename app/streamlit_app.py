@@ -29,7 +29,7 @@ EXAMPLES = ["Suggest a gentle Japanese drama from the 1950s, under two hours.",
             "I loved The Godfather. What else should I watch?",
             "What was the production of Boyhood like?",
             ]
-GRID_COLUMNS, GRID_PAGE, LIST_PAGE = 5, 50, 100
+GRID_PAGE, LIST_PAGE = 50, 100
 SESSION_LIMIT = 20       # questions per visit
 DAILY_LIMIT = 500        # questions per day for the whole server, about $0.50 at $0.001 a question
 TMDB_NOTICE = "This product uses the TMDB API but is not endorsed or certified by TMDB."
@@ -81,6 +81,25 @@ p.tagline { font-size: 22px !important; line-height: 1.3; color: rgba(255, 255, 
 [class*="st-key-card_"] [data-testid="stPageLink"] p { line-height: 1; }      /* half the default spacing between lines */
 [class*="st-key-card_"] [data-testid="stPageLink"] a { background: transparent !important; }   /* the card lifts instead */
 [class*="st-key-card_"] [data-testid="stElementToolbar"] { display: none; }
+/* The grid is one wrapping row of cards: five across on a wide screen, two on a phone. */
+.st-key-grid { flex-wrap: wrap !important; gap: 0.5rem !important; }
+.st-key-grid > * { flex: 0 0 calc((100% - 4 * 0.5rem) / 5) !important; min-width: 0 !important; }
+[class*="st-key-row_"] [data-testid="stPageLink"] p { line-height: 1.3; }
+/* List view: the number and the title stay on one row, and a long title wraps beside its number. */
+[class*="st-key-row_"] { flex-wrap: nowrap !important; }
+[class*="st-key-row_"] > *:last-child { flex: 1 1 auto !important; min-width: 0 !important; }
+.st-key-phone_nav { display: none !important; }     /* the page links row, shown only on a phone */
+@media (max-width: 640px) {
+  .st-key-phone_nav { display: flex !important; flex-wrap: nowrap; justify-content: space-between; margin-top: -2.5rem; }
+  .st-key-phone_nav [data-testid="stPageLink"] a { padding: 0.25rem 0.5rem; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; }
+  .st-key-grid > * { flex-basis: calc((100% - 0.5rem) / 2) !important; }
+  [class*="st-key-filter_"] [data-testid="stWidgetLabel"] p { font-size: calc(0.875rem * 1.1) !important; }
+  .st-key-filters [data-testid="stColumn"] { min-width: 0 !important; }
+  .st-key-filters [data-testid="stHorizontalBlock"] { gap: 0.25rem !important; }
+  .st-key-film [data-testid="stColumn"]:empty, .st-key-film [data-testid="stColumn"]:not(:has(*:not(div))) { display: none; }
+  .st-key-poster { max-width: 65%; margin: 0 auto; }
+  p.row-number { width: 2em; }
+}
 </style>""")
 
 def secret(name: str) -> str | None:
@@ -178,6 +197,15 @@ def year_text(year) -> str:
     return "" if pd.isna(year) else str(int(year))
 
 
+def poster(film: pd.Series, size: str = "w780"):
+    """The film's Criterion cover when TMDB has one, else its main TMDB poster, else a placeholder."""
+    for column in ("criterion_poster_url", "poster_url"):
+        url = film.get(column)
+        if isinstance(url, str):
+            return url.replace("/w780/", f"/{size}/")
+    return poster_placeholder()
+
+
 def film_link(key: str, label: str | None = None) -> None:
     """A link to one film's page."""
     film = catalog().loc[key]
@@ -272,6 +300,9 @@ def guide_page() -> None:
 
 # ------------------------------------------------------------------ one film
 
+FILM_LINKS = [("Criterion.com", "criterion_url"), ("Letterboxd", "letterboxd_url"), ("IMDb", "imdb_url"),
+              ("TMDB", "tmdb_url"), ("Wikipedia", "wikipedia_url")]
+
 def film_page() -> None:
     films = catalog()
     key = st.query_params.get("id")
@@ -280,9 +311,10 @@ def film_page() -> None:
         st.page_link(CATALOG_PAGE, label="Browse the catalog", icon=":material/grid_view:")
         return
     film = films.loc[key]
-    _, poster, details, _ = st.columns([0.7, 0.9, 0.9, 0.5], gap="large")    # empty side columns center the content
-    with poster:
-        st.image(film["poster_url"] if isinstance(film["poster_url"], str) else poster_placeholder(), width="stretch")
+    with st.container(key="film"):
+        _, poster_col, details, _ = st.columns([0.7, 0.9, 0.9, 0.5], gap="large")    # empty side columns center the content
+    with poster_col.container(key="poster"):
+        st.image(poster(film), width="stretch")
     with details:
         st.title(film["title"])
         director = film["director"] if isinstance(film["director"], str) else "Director unknown"
@@ -291,10 +323,9 @@ def film_page() -> None:
         facts = [f"{int(film['runtime'])} min" if pd.notna(film["runtime"]) else None,
                  ", ".join(film["countries"]) or None, ", ".join(film["genres"]) or None]
         st.caption(" · ".join(fact for fact in facts if fact))
-        links = [f"[TMDB]({film['tmdb_url']})" if isinstance(film["tmdb_url"], str) else None,
-                 f"[Wikipedia]({film['wikipedia_url']})" if isinstance(film["wikipedia_url"], str) else None]
-        if any(links):
-            st.markdown(" · ".join(link for link in links if link))
+        links = [f"[{name}]({film.get(column)})" for name, column in FILM_LINKS if isinstance(film.get(column), str)]
+        if links:
+            st.markdown(" · ".join(links))
 
 
 # ------------------------------------------------------------------ the catalog
@@ -306,10 +337,10 @@ def decade_label(decade: int) -> str:
 def catalog_page() -> None:
     films = catalog()
     st.title("THE CATALOG")
-    country_col, decade_col, genre_col = st.columns(3)
-    countries = country_col.multiselect("Country", key="filter_country", options=sorted({c for values in films["countries"] for c in values}))
-    decades = decade_col.multiselect("Decade", key="filter_decade", options=sorted(films["decade"].dropna().astype(int).unique()), format_func=decade_label)
-    genres = genre_col.multiselect("Genre", key="filter_genre", options=sorted({g for values in films["genres"] for g in values}))
+    country_col, decade_col, genre_col = st.container(key="filters").columns(3)
+    countries = country_col.multiselect("Country", key="filter_country", options=sorted({c for values in films["countries"] for c in values}), placeholder="All")
+    decades = decade_col.multiselect("Decade", key="filter_decade", options=sorted(films["decade"].dropna().astype(int).unique()), format_func=decade_label, placeholder="All")
+    genres = genre_col.multiselect("Genre", key="filter_genre", options=sorted({g for values in films["genres"] for g in values}), placeholder="All")
     shown = filter_catalog(films, countries, decades, genres)
 
     count_col, view_col = st.columns([3, 1])
@@ -329,18 +360,16 @@ def catalog_page() -> None:
     rows = shown.iloc[(page - 1) * per_page: page * per_page]
 
     if view == "Grid":
-        for start in range(0, len(rows), GRID_COLUMNS):
-            for column, (key, film) in zip(st.columns(GRID_COLUMNS), rows.iloc[start:start + GRID_COLUMNS].iterrows()):
-                with column, st.container(key=f"card_{key}"):      # styled as one clickable card (see the styles above)
-                    poster = film["poster_url"]
-                    st.image(poster.replace("/w780/", "/w342/") if isinstance(poster, str) else poster_placeholder(),
-                             width="stretch")
+        with st.container(horizontal=True, gap="small", key="grid"):        # cards per row are set in the styles above
+            for key, film in rows.iterrows():
+                with st.container(key=f"card_{key}"):      # styled as one clickable card (see the styles above)
+                    st.image(poster(film, "w342"), width="stretch")
                     film_link(key)
     else:
         first = (page - 1) * per_page + 1                    # numbering continues across pages
         for number, (key, film) in enumerate(rows.iterrows(), first):
             director = film["director"] if isinstance(film["director"], str) else ""
-            with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+            with st.container(horizontal=True, vertical_alignment="center", gap="small", key=f"row_{key}"):
                 st.markdown(f'<p class="row-number">{number}</p>', unsafe_allow_html=True, width="content")
                 film_link(key, f"{film['title']} ({year_text(film['year'])}) · {director}".rstrip(" ·"))
 
@@ -376,4 +405,8 @@ with st.sidebar:
              "How well a pick fits a mood is subjective and measured on TMDB keywords and Wikipedia plot descriptions.")
     st.caption(f" Developed by Gabriel Gomes da Silva, 2026. \n Wikipedia text: CC BY-SA 4.0. {TMDB_NOTICE}")
 
-st.navigation([GUIDE_PAGE, CATALOG_PAGE, SEARCH_PAGE, FILM_PAGE], position="top").run()
+page = st.navigation([GUIDE_PAGE, CATALOG_PAGE, SEARCH_PAGE, FILM_PAGE], position="top")
+with st.container(horizontal=True, gap="small", key="phone_nav"):     # on a phone the top bar is hidden, so these stand in
+    for nav_page in (GUIDE_PAGE, CATALOG_PAGE, SEARCH_PAGE):
+        st.page_link(nav_page, width="content")
+page.run()
