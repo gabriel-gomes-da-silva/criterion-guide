@@ -105,8 +105,14 @@ html[data-cg-theme="light"] .st-key-phone_nav [data-testid="stPageLink"] a { bor
 /* Film page: the title starts at the top of its column, level with the top of the poster. */
 .st-key-film [data-testid="stHeadingWithActionElements"] h1 { padding-top: 0 !important; margin-top: -0.22em; }
 .st-key-film [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { justify-content: flex-start; }
+/* Catalog page buttons: small and square, so ten numbers and the first and last buttons fit on one row. */
+.st-key-pager { margin-top: 1.5rem; }
+.st-key-pager .stButton button { min-width: 2.4rem; min-height: 2.4rem; padding: 0.2rem 0.5rem; }
 .st-key-phone_nav { display: none !important; }     /* the page links row, shown only on a phone */
 @media (max-width: 640px) {
+  .st-key-pager { gap: 2px !important; flex-wrap: nowrap !important; }
+  .st-key-pager .stButton button { min-width: 0; width: 24px; min-height: 32px; padding: 0; }   /* twelve buttons fit a 360 px screen */
+  .st-key-pager .stButton button p { font-size: 0.85rem !important; }
   .st-key-phone_nav { display: flex !important; flex-wrap: nowrap; justify-content: space-between; margin-top: -2.5rem; }
   .st-key-phone_nav { gap: 0.4rem !important; }
   .st-key-phone_nav > * { flex: 1 1 0 !important; min-width: 0 !important; }     /* four links share the width */
@@ -400,7 +406,7 @@ def guide_page() -> None:
 FILM_LINKS = [("Criterion.com", "criterion_url"), ("Letterboxd", "letterboxd_url"), ("IMDb", "imdb_url"),
               ("Metacritic", "metacritic_url"), ("JustWatch", "justwatch_url"),
               ("TMDB", "tmdb_url"), ("Wikipedia", "wikipedia_url")]
-JUSTWATCH_SEARCH = "https://www.justwatch.com/us/search?q={}"    # JustWatch has no open ID to link a film page by, so search its title
+JUSTWATCH_SEARCH = "https://www.justwatch.com/us/search?q={}"    # JustWatch has no open ID to link a film page by, so search its title and year
 
 def film_page() -> None:
     films = catalog()
@@ -427,7 +433,8 @@ def film_details(film: pd.Series) -> None:
                  ", ".join(film["countries"]) or None, ", ".join(film["genres"]) or None]
         st.caption(" · ".join(fact for fact in facts if fact))
         film = film.copy()
-        film["justwatch_url"] = JUSTWATCH_SEARCH.format(urllib.parse.quote(film["title"], safe=""))
+        query = f"{film['title']} {year_text(film['year'])}".strip()      # the year tells remakes and namesakes apart
+        film["justwatch_url"] = JUSTWATCH_SEARCH.format(urllib.parse.quote(query, safe=""))
         links = [f"[{name}]({film.get(column)})" for name, column in FILM_LINKS if isinstance(film.get(column), str)]
         if links:
             st.markdown(" · ".join(links))
@@ -470,7 +477,7 @@ def catalog_page() -> None:
     pages = (len(shown) - 1) // per_page + 1
     if st.session_state.get("catalog_page", 1) > pages:     # the filters changed and the page no longer exists
         st.session_state["catalog_page"] = 1
-    page = st.number_input(f"Page (of {pages})", min_value=1, max_value=pages, step=1, key="catalog_page", width=150) if pages > 1 else 1
+    page = st.session_state.get("catalog_page", 1)
     rows = shown.iloc[(page - 1) * per_page: page * per_page]
 
     if view == "Grid":
@@ -486,6 +493,30 @@ def catalog_page() -> None:
             with st.container(horizontal=True, vertical_alignment="center", gap="small", key=f"row_{key}"):
                 st.markdown(f'<p class="row-number">{number}</p>', unsafe_allow_html=True, width="content")
                 film_link(key, f"{film['title']} ({year_text(film['year'])}) · {director}".rstrip(" ·"))
+    if pages > 1:
+        pager(page, pages)
+
+
+PAGER_NUMBERS = 10      # page numbers shown at once, around the current page
+
+def pager(page: int, pages: int) -> None:
+    """The page buttons under the catalog, centered: first page, up to ten page numbers around this one, last page.
+    A click shows the new page from its top."""
+    def go(number: int) -> None:
+        st.session_state["catalog_page"] = number
+        st.session_state["catalog_scroll"] = True
+
+    start = max(1, min(page - PAGER_NUMBERS // 2 + 1, pages - PAGER_NUMBERS + 1))
+    with st.container(horizontal=True, horizontal_alignment="center", gap="small", key="pager"):
+        st.button(":material/first_page:", key="pager_first", help="First page", on_click=go, args=(1,), disabled=page == 1)
+        for number in range(start, min(pages, start + PAGER_NUMBERS - 1) + 1):
+            st.button(str(number), key=f"pager_{number}", on_click=go, args=(number,),
+                      type="primary" if number == page else "secondary")
+        st.button(":material/last_page:", key="pager_last", help="Last page", on_click=go, args=(pages,), disabled=page == pages)
+    if st.session_state.pop("catalog_scroll", False):       # the page changed: back to the top, where the new films start
+        st.html(f"""<script>/* {time.time()} */
+          document.querySelector('[data-testid="stMain"]')?.scrollTo({{top: 0}}); window.scrollTo({{top: 0}});
+        </script>""", unsafe_allow_javascript=True)
 
 
 # ------------------------------------------------------------------ a random pick
