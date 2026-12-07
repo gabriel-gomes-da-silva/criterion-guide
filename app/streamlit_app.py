@@ -15,6 +15,7 @@ import random
 import sys
 import threading
 import time
+import urllib.parse
 
 import streamlit as st
 
@@ -48,7 +49,7 @@ h1.brand { font-family: 'Extenda 30 Deca', 'Big Shoulders Display', sans-serif !
 p.eyebrow { font-family: 'ITC Franklin Gothic LT Condensed', 'Archivo Narrow', sans-serif; font-weight: 600;
            color: #b4841e; text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.95rem !important; margin: 0.75rem 0 0.25rem; }
 [data-testid="stPageLink"] p { white-space: normal; }     /* long titles wrap instead of being cut off */
-[data-testid="stImage"] img { aspect-ratio: 2 / 3; object-fit: contain; border-radius: 4px; }   /* every poster the same frame; a wider cover is shrunk to fit, not cut */
+[data-testid="stImage"] img { aspect-ratio: 2 / 3; object-fit: fill; border-radius: 4px; }   /* every poster the same size: a cover that isn't quite 2:3 is scaled to the frame, not cut */
 /* Body text scale: change the "* 1" factors below. Headings, the title, the tagline and the gold labels keep their own sizes. */
 [data-testid="stMarkdownContainer"] p, [data-testid="stMarkdownContainer"] li { font-size: calc(1rem * 1.05); }
 [data-testid="stTopNavLink"] p, [data-testid="stPageLink"] p, [data-testid="stWidgetLabel"] p,
@@ -101,6 +102,9 @@ html[data-cg-theme="light"] .st-key-phone_nav [data-testid="stPageLink"] a { bor
 /* List view: the number and the title stay on one row, and a long title wraps beside its number. */
 [class*="st-key-row_"] { flex-wrap: nowrap !important; }
 [class*="st-key-row_"] > *:last-child { flex: 1 1 auto !important; min-width: 0 !important; }
+/* Film page: the title starts at the top of its column, level with the top of the poster. */
+.st-key-film [data-testid="stHeadingWithActionElements"] h1 { padding-top: 0 !important; margin-top: -0.22em; }
+.st-key-film [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { justify-content: flex-start; }
 .st-key-phone_nav { display: none !important; }     /* the page links row, shown only on a phone */
 @media (max-width: 640px) {
   .st-key-phone_nav { display: flex !important; flex-wrap: nowrap; justify-content: space-between; margin-top: -2.5rem; }
@@ -394,8 +398,9 @@ def guide_page() -> None:
 # ------------------------------------------------------------------ one film
 
 FILM_LINKS = [("Criterion.com", "criterion_url"), ("Letterboxd", "letterboxd_url"), ("IMDb", "imdb_url"),
-              ("Metacritic", "metacritic_url"),
+              ("Metacritic", "metacritic_url"), ("JustWatch", "justwatch_url"),
               ("TMDB", "tmdb_url"), ("Wikipedia", "wikipedia_url")]
+JUSTWATCH_SEARCH = "https://www.justwatch.com/us/search?q={}"    # JustWatch has no open ID to link a film page by, so search its title
 
 def film_page() -> None:
     films = catalog()
@@ -410,7 +415,7 @@ def film_page() -> None:
 def film_details(film: pd.Series) -> None:
     """A film's poster, title, director, year, overview, facts and links."""
     with st.container(key="film"):
-        _, poster_col, details, _ = st.columns([0.7, 0.9, 0.9, 0.5], gap="large")    # empty side columns center the content
+        _, poster_col, details, _ = st.columns([0.35, 1.25, 1.0, 0.3], gap="large")    # empty side columns center the content
     with poster_col.container(key="poster"):
         st.image(poster(film), width="stretch")
     with details:
@@ -421,6 +426,8 @@ def film_details(film: pd.Series) -> None:
         facts = [f"{int(film['runtime'])} min" if pd.notna(film["runtime"]) else None,
                  ", ".join(film["countries"]) or None, ", ".join(film["genres"]) or None]
         st.caption(" · ".join(fact for fact in facts if fact))
+        film = film.copy()
+        film["justwatch_url"] = JUSTWATCH_SEARCH.format(urllib.parse.quote(film["title"], safe=""))
         links = [f"[{name}]({film.get(column)})" for name, column in FILM_LINKS if isinstance(film.get(column), str)]
         if links:
             st.markdown(" · ".join(links))
@@ -447,7 +454,7 @@ def filtered_films(films: pd.DataFrame, prefix: str = "") -> pd.DataFrame:
 
 def catalog_page() -> None:
     films = catalog()
-    st.title("THE CATALOG")
+    st.title("CATALOG")
     shown = filtered_films(films)
 
     count_col, view_col = st.columns([3, 1])
