@@ -1,0 +1,36 @@
+# Visits the deployed app every 6 hours so that Streamlit Community Cloud does not put it to sleep for lack of
+# visitors, and wakes it if it is asleep. A failed run means the app did not come up: see the screenshot it saves.
+# GitHub turns off scheduled workflows in a repository with no commits for 60 days; it emails first, and the
+# workflow can be turned back on from the Actions tab. Run it by hand there too ("Run workflow").
+name: Keep the app awake
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"          # at minute 23 of every sixth hour, UTC: on the hour, GitHub's queue is busiest
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install a headless browser
+        run: |
+          pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Visit the app
+        run: python .github/scripts/keep_alive.py https://criterion-guide.streamlit.app/
+      - name: Keep the screenshot of a failed visit
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: keep-alive-failure
+          path: keep-alive-failure.png
+          if-no-files-found: ignore
