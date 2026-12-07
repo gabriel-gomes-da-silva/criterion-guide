@@ -175,22 +175,44 @@ if secret("OPENAI_API_KEY"):               # a key in the secrets wins over .env
     os.environ["OPENAI_API_KEY"] = secret("OPENAI_API_KEY")
 
 
-@st.cache_resource(show_spinner="Downloading the film index (first start only, a minute or two)...")
-def app_files() -> list[str]:
-    """Make sure the gitignored files the app reads are here. On a fresh clone or a Cloud server they are
-    downloaded once from the private Hugging Face dataset named in the secrets, with the licensed fonts.
-    Returns any required file still missing. The fonts are optional: without them the app uses free fallbacks."""
+DATASET_REVISION = ROOT / "models" / "dataset_revision.txt"     # the dataset version last downloaded (gitignored)
+
+
+def dataset_revision() -> str | None:
+    """The current version (commit id) of the Hugging Face dataset, or None if it cannot be reached."""
+    try:
+        from huggingface_hub import HfApi
+        return HfApi(token=secret("HF_TOKEN")).dataset_info(secret("HF_DATASET")).sha
+    except Exception:                      # offline or no access: keep the files already here
+        return None
+
+
+@st.cache_resource(show_spinner="Downloading the film index (a minute or two, only when it has changed)...")
+def app_files() -> tuple[list[str], dict]:
+    """Make sure the gitignored files the app reads are here and current. On a fresh clone or a Cloud server
+    they are downloaded from the private Hugging Face dataset named in the secrets, with the licensed fonts,
+    and downloaded again whenever the dataset has a newer version (after update_collection.py --upload),
+    checked each time the server starts. Returns any required file still missing, and a flag that is set when
+    new files arrived, so the loaded index and catalog are refreshed once. The fonts are optional."""
     def missing():
         return [path for path in ("models/chroma/chroma.sqlite3", "models/config.json",
                                   "data/processed/criterion_films_enriched.csv",
                                   "data/raw/wikipedia/articles_manifest.csv") if not (ROOT / path).exists()]
     no_fonts = not (ROOT / "app" / "static" / "fonts" / "Extenda30Deca.ttf").exists()
-    if (missing() or no_fonts) and secret("HF_DATASET"):
-        download_app_files(secret("HF_DATASET"), secret("HF_TOKEN"))
-    return missing()
+    refreshed = {"pending": False}
+    if secret("HF_DATASET"):
+        latest = dataset_revision()
+        here = DATASET_REVISION.read_text().strip() if DATASET_REVISION.exists() else None
+        if missing() or no_fonts or (latest and latest != here):
+            download_app_files(secret("HF_DATASET"), secret("HF_TOKEN"))
+            if latest:
+                DATASET_REVISION.write_text(latest)
+            refreshed["pending"] = True
+    return missing(), refreshed
 
 
-if missing_files := app_files():
+missing_files, files_refreshed = app_files()
+if missing_files:
     app_files.clear()                      # check again on the next visit, for example once the secrets are saved
     found = "found" if secret("HF_DATASET") else "not found"
     st.error(f"The film index is missing ({', '.join(missing_files)}). Build it with the notebooks (see the README), "
@@ -228,6 +250,14 @@ def load_core():
     _embed(["warm up"])
     _keyword_search("warm up", collection, 1, None)
     return collection, titles, settings
+
+
+if files_refreshed["pending"]:            # new files arrived while this server was running: load them, once
+    files_refreshed["pending"] = False
+    from chromadb.api.client import SharedSystemClient
+    SharedSystemClient.clear_system_cache()                     # Chroma keeps the old index open otherwise
+    load_core.clear()
+    st.cache_data.clear()                                       # the catalog
 
 
 @st.cache_data(show_spinner="Loading the catalog...")

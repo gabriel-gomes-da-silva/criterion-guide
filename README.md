@@ -22,11 +22,11 @@ Gabriel Gomes
 
 | Source | What it gives | Licence |
 |---|---|---|
-| Wikipedia's [List of films in the Criterion Collection](https://en.wikipedia.org/wiki/List_of_films_in_the_Criterion_Collection) | The catalog: about 1,920 distinct films, with title, director, year, country and spine number | CC BY-SA |
-| The Wikipedia article of each film (about 1,760), plus the page on the Collection itself | Plot, production, release, reception and themes | CC BY-SA |
+| Wikipedia's [List of films in the Criterion Collection](https://en.wikipedia.org/wiki/List_of_films_in_the_Criterion_Collection) | The catalog: 1,933 distinct films (December 2026), with title, director, year, country and spine number | CC BY-SA |
+| The Wikipedia article of each film (1,764 films have one), plus the page on the Collection itself | Plot, production, release, reception and themes | CC BY-SA |
 | [TMDB](https://www.themoviedb.org/), The Movie Database, a community-built film database with a public API | Genres, runtime, countries, overview, keywords, cast and poster URL | Non-commercial use |
 
-**Unit of retrieval.** One chunk, from one section of one source, with the film's metadata attached (year, decade, director, country, genres, runtime) so it can be filtered and cited. There are 27,576 chunks in all.
+**Unit of retrieval.** One chunk, from one section of one source, with the film's metadata attached (year, decade, director, country, genres, runtime) so it can be filtered and cited. There are 27,699 chunks in all (27,576 in the 1,928-film build the notebooks evaluate).
 
 **Traps found and handled.**
 
