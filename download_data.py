@@ -842,10 +842,15 @@ def stage_tmdb() -> None:
 
 # ==================================================================== STAGE 4: Criterion links and covers
 
-MANUAL_COVERS = {           # "kind/TMDB id" -> TMDB poster path, Criterion covers picked by eye where the vision check misses
+MANUAL_COVERS = {           # "kind/TMDB id" -> TMDB poster path (or None), Criterion covers picked by eye where the vision check errs
     "movie/16093": "/yclNMUfuuhAce9NFvuQVG23lNxE.jpg",    # Carnival of Souls: logo and spine bar
     "movie/21135": "/kAclu6qIyyqmwhRUFD2Bt7Fpwuy.jpg",    # L'eclisse: Criterion's art, without the logo
     "movie/29369": "/c4SDhdZlKA03flhd4ssO3Opm8Xa.jpg",    # Made in U.S.A.: Criterion's art, without the logo
+    "movie/62": "/6g4BEFLhw9ljZQyfosoAR2tEqvM.jpg",       # 2001: A Space Odyssey: the Complete Kubrick edition
+    # The vision check's pick was wrong: a fan poster, another film's image, a still. None keeps the TMDB poster.
+    "movie/762": "/4yEd8mBLH2rc21GWYdL0FxOYQUT.jpg",    # Monty Python and the Holy Grail
+    "movie/23516": "/27sDPjqe0mOIwoSa0caTE0lZp66.jpg",    # Frownland
+    "movie/87208": None,                                   # Ådalen 31
     # Chosen by hand from TMDB posters without the logo
     "movie/42691": "/nsiMn34lwFaeBveglJ6gLvswunL.jpg",    # Oedipus Rex: the boy in a flower crown, handwritten title
     "movie/661914": "/kU0fzhFv87oYcxWAyYHJkRbkPC0.jpg",    # One Night in Miami...: illustration of the four men
@@ -865,11 +870,13 @@ COVER_PROMPT = ("These are numbered posters of one film. Which of them are cover
                 "For each, say whether it shows a spine bar: a narrow vertical strip along one edge with THE CRITERION "
                 "COLLECTION and the spine number, as on the side of the box. Also say which edition it is the cover of, from "
                 "the design and any format marks: '4K UHD' (a 4K UHD band or logo), 'Blu-ray' (a Blu-ray mark, or the modern "
-                "design with a spine bar), 'DVD' (an older design without a spine bar), 'LaserDisc', or 'unknown'.")
+                "design with a spine bar), 'DVD' (an older design without a spine bar), 'LaserDisc', or 'unknown'. And say "
+                "whether it has margins: blank strips above or below the cover, or a border around it, as in a scan or "
+                "photo of the box on a background. A frame that is part of the cover's own design is not a margin.")
 COVER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["criterion_posters"],
                 "properties": {"criterion_posters": {"type": "array", "items": {
-                    "type": "object", "additionalProperties": False, "required": ["number", "spine_bar", "edition"],
-                    "properties": {"number": {"type": "integer"}, "spine_bar": {"type": "boolean"},
+                    "type": "object", "additionalProperties": False, "required": ["number", "spine_bar", "edition", "margins"],
+                    "properties": {"number": {"type": "integer"}, "spine_bar": {"type": "boolean"}, "margins": {"type": "boolean"},
                                    "edition": {"type": "string", "enum": ["4K UHD", "Blu-ray", "DVD", "LaserDisc", "unknown"]}}}}}}
 POSTER_RATIO = 2 / 3      # the app's poster frame; between otherwise equal Criterion covers, the closest to it is kept
 
@@ -891,15 +898,16 @@ def wikidata_film_ids(session, prop: str, prefix: str = "") -> tuple[dict, dict]
 
 def criterion_cover(tm, client, model: str, tmdb_id: int, kind: str) -> str | None:
     """The file path of the film's Criterion cover among its TMDB posters, or None. When several posters are
-    Criterion covers, one with a spine bar wins, then one the model reads as a 4K UHD edition, then the one with the
-    fewest TMDB votes: posters gather votes over the years, so the newest cover has the fewest."""
+    Criterion covers, one without margins wins (no blank strips or border around the cover), then one with a spine
+    bar, then one the model reads as a 4K UHD edition, then the one with the fewest TMDB votes: posters gather votes
+    over the years, so the newest cover has the fewest."""
     path = RAW_TMDB / f"images_{kind}_{tmdb_id}.json"
     images = load_cache(path) if path.exists() else None
     if images is None:
         images = get_json(tm, f"{TMDB_API}/{kind}/{tmdb_id}/images", {"include_image_language": "en,null"}) or {}
         save_cache(path, images)
     posters = sorted(images.get("posters", []), key=lambda p: -p["vote_count"])[:MAX_POSTERS]
-    found = []                                                    # (poster, spine bar, edition)
+    found = []                                                    # (poster, spine bar, edition, margins)
     for start in range(0, len(posters), POSTER_BATCH):           # small batches: the model misses covers among many posters
         batch = posters[start:start + POSTER_BATCH]
         content = [{"type": "input_text", "text": COVER_PROMPT}]
@@ -908,11 +916,11 @@ def criterion_cover(tm, client, model: str, tmdb_id: int, kind: str) -> str | No
                         {"type": "input_image", "image_url": f"https://image.tmdb.org/t/p/w342{poster['file_path']}", "detail": "low"}]
         response = client.responses.create(model=model, input=[{"role": "user", "content": content}],
                                            text={"format": {"type": "json_schema", "name": "cover", "strict": True, "schema": COVER_SCHEMA}})
-        found += [(batch[c["number"] - 1], c["spine_bar"], c["edition"])
+        found += [(batch[c["number"] - 1], c["spine_bar"], c["edition"], c["margins"])
                   for c in json.loads(response.output_text)["criterion_posters"] if 1 <= c["number"] <= len(batch)]
     if not found:
         return None
-    best = min(found, key=lambda f: (not f[1], f[2] != "4K UHD", f[0]["vote_count"], abs(f[0]["aspect_ratio"] - POSTER_RATIO)))
+    best = min(found, key=lambda f: (f[3], not f[1], f[2] != "4K UHD", f[0]["vote_count"], abs(f[0]["aspect_ratio"] - POSTER_RATIO)))
     return best[0]["file_path"]
 
 
