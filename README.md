@@ -156,11 +156,12 @@ cd src && python prepare_documents.py && cd ..
 streamlit run app/streamlit_app.py
 ```
 
-The app opens at `http://localhost:8501`. It has four pages:
+The app opens at `http://localhost:8501`. It has five pages:
 
 - **Guide**, a chat where you ask for films. Answers link to each film's page and list their sources, and follow-up questions keep the context.
 - **Catalog**, every film in alphabetical order, as a poster grid or a list, filtered by country, decade and genre.
 - **Search**, by title or director.
+- **Random**, one film drawn at random from the Collection, or from a country, decade or genre. It does not repeat a film until all of them have been drawn.
 - **Film pages**, with the poster (the Criterion cover when TMDB has one), director, year, overview and links to Criterion.com, Letterboxd, IMDb, Metacritic, TMDB and Wikipedia.
 
 **Adding new films.** Criterion adds films every month. To bring them in, run:

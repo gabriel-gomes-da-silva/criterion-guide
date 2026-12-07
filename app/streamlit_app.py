@@ -11,6 +11,7 @@ The OpenAI key is read from .env, or from .streamlit/secrets.toml, never from th
 import datetime
 import html
 import os
+import random
 import sys
 import threading
 import time
@@ -92,11 +93,16 @@ p.tagline { font-size: 22px !important; line-height: 1.3; color: rgba(255, 255, 
 .st-key-phone_nav { display: none !important; }     /* the page links row, shown only on a phone */
 @media (max-width: 640px) {
   .st-key-phone_nav { display: flex !important; flex-wrap: nowrap; justify-content: space-between; margin-top: -2.5rem; }
-  .st-key-phone_nav [data-testid="stPageLink"] a { padding: 0.25rem 0.5rem; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; }
+  .st-key-phone_nav { gap: 0.4rem !important; }
+  .st-key-phone_nav > * { flex: 1 1 0 !important; min-width: 0 !important; }     /* four links share the width */
+  .st-key-phone_nav [data-testid="stPageLink"] a { justify-content: center; padding: 0.25rem 0.2rem;
+                                                   border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; }
+  .st-key-phone_nav a > span:has([data-testid="stIconMaterial"]) { display: none; }   /* text only, so all four fit */
+  .st-key-phone_nav [data-testid="stPageLink"] p { white-space: nowrap; }
   .st-key-grid > * { flex-basis: calc((100% - 0.5rem) / 2) !important; }
   [class*="st-key-filter_"] [data-testid="stWidgetLabel"] p { font-size: calc(0.875rem * 1.1) !important; }
-  .st-key-filters [data-testid="stColumn"] { min-width: 0 !important; }
-  .st-key-filters [data-testid="stHorizontalBlock"] { gap: 0.25rem !important; }
+  [class*="st-key-filters"] [data-testid="stColumn"] { min-width: 0 !important; }
+  [class*="st-key-filters"] [data-testid="stHorizontalBlock"] { gap: 0.25rem !important; }
   .st-key-film [data-testid="stColumn"]:empty, .st-key-film [data-testid="stColumn"]:not(:has(*:not(div))) { display: none; }
   .st-key-poster { max-width: 65%; margin: 0 auto; }
   p.row-number { width: 2em; }
@@ -316,7 +322,11 @@ def film_page() -> None:
         st.warning("That film is not in the catalog.")
         st.page_link(CATALOG_PAGE, label="Browse the catalog", icon=":material/grid_view:")
         return
-    film = films.loc[key]
+    film_details(films.loc[key])
+
+
+def film_details(film: pd.Series) -> None:
+    """A film's poster, title, director, year, overview, facts and links."""
     with st.container(key="film"):
         _, poster_col, details, _ = st.columns([0.7, 0.9, 0.9, 0.5], gap="large")    # empty side columns center the content
     with poster_col.container(key="poster"):
@@ -340,14 +350,23 @@ def decade_label(decade: int) -> str:
     return f"{decade}s"
 
 
+def filtered_films(films: pd.DataFrame, prefix: str = "") -> pd.DataFrame:
+    """The country, decade and genre filters in one row, and the films that pass them. Each page gives its
+    own `prefix`, so it keeps its own choices."""
+    country_col, decade_col, genre_col = st.container(key=f"filters{prefix}").columns(3)
+    countries = country_col.multiselect("Country", key=f"filter_{prefix}country", placeholder="All",
+                                        options=sorted({c for values in films["countries"] for c in values}))
+    decades = decade_col.multiselect("Decade", key=f"filter_{prefix}decade", placeholder="All", format_func=decade_label,
+                                     options=sorted(films["decade"].dropna().astype(int).unique()))
+    genres = genre_col.multiselect("Genre", key=f"filter_{prefix}genre", placeholder="All",
+                                   options=sorted({g for values in films["genres"] for g in values}))
+    return filter_catalog(films, countries, decades, genres)
+
+
 def catalog_page() -> None:
     films = catalog()
     st.title("THE CATALOG")
-    country_col, decade_col, genre_col = st.container(key="filters").columns(3)
-    countries = country_col.multiselect("Country", key="filter_country", options=sorted({c for values in films["countries"] for c in values}), placeholder="All")
-    decades = decade_col.multiselect("Decade", key="filter_decade", options=sorted(films["decade"].dropna().astype(int).unique()), format_func=decade_label, placeholder="All")
-    genres = genre_col.multiselect("Genre", key="filter_genre", options=sorted({g for values in films["genres"] for g in values}), placeholder="All")
-    shown = filter_catalog(films, countries, decades, genres)
+    shown = filtered_films(films)
 
     count_col, view_col = st.columns([3, 1])
     with view_col.container(horizontal_alignment="right"):
@@ -380,6 +399,39 @@ def catalog_page() -> None:
                 film_link(key, f"{film['title']} ({year_text(film['year'])}) · {director}".rstrip(" ·"))
 
 
+# ------------------------------------------------------------------ a random pick
+
+def random_page() -> None:
+    """One film drawn at random from the films that pass the filters, shown only once the dice are rolled.
+    A film is not drawn twice in a visit until every film in the selection has been."""
+    films = catalog()
+    st.title("RANDOM PICK")
+    pool = filtered_films(films, "random_")
+    if pool.empty:
+        st.markdown('<p class="notice">No film matches these filters.</p>', unsafe_allow_html=True)
+        return
+    count_col, button_col = st.columns([3, 1], vertical_alignment="center")
+    with count_col:
+        eyebrow(f"Drawing from {len(pool):,} films")
+    seen = st.session_state.setdefault("random_seen", set())
+    current = st.session_state.get("random_pick")
+    with button_col.container(horizontal_alignment="right"):
+        rolled = st.button("Roll the dice", icon=":material/casino:", type="primary")
+    if rolled:
+        fresh = pool.index.difference(sorted(seen))
+        if fresh.empty:                                     # every film here has been drawn: start over
+            seen.clear()
+            fresh = pool.index
+        current = random.choice(list(fresh))
+        seen.add(current)
+        st.session_state["random_pick"] = current
+    elif current not in pool.index:                         # nothing drawn yet, or the filters left the last pick out
+        st.session_state.pop("random_pick", None)
+        st.markdown('<p class="tagline">Roll the dice to draw a film.</p>', unsafe_allow_html=True)
+        return
+    film_details(films.loc[current])
+
+
 # ------------------------------------------------------------------ search
 
 def search_page() -> None:
@@ -400,6 +452,7 @@ def search_page() -> None:
 GUIDE_PAGE = st.Page(guide_page, title="Guide", icon=":material/chat:", url_path="guide", default=True)
 CATALOG_PAGE = st.Page(catalog_page, title="Catalog", icon=":material/grid_view:", url_path="catalog")
 SEARCH_PAGE = st.Page(search_page, title="Search", icon=":material/search:", url_path="search")
+RANDOM_PAGE = st.Page(random_page, title="Random", icon=":material/casino:", url_path="random")
 FILM_PAGE = st.Page(film_page, title="Film", url_path="film", visibility="hidden")
 
 with st.sidebar:
@@ -411,8 +464,8 @@ with st.sidebar:
              "How well a pick fits a mood is subjective and measured on TMDB keywords and Wikipedia plot descriptions.")
     st.caption(f" Developed by Gabriel Gomes da Silva, 2026. \n Wikipedia text: CC BY-SA 4.0. {TMDB_NOTICE}")
 
-page = st.navigation([GUIDE_PAGE, CATALOG_PAGE, SEARCH_PAGE, FILM_PAGE], position="top")
+page = st.navigation([GUIDE_PAGE, CATALOG_PAGE, SEARCH_PAGE, RANDOM_PAGE, FILM_PAGE], position="top")
 with st.container(horizontal=True, gap="small", key="phone_nav"):     # on a phone the top bar is hidden, so these stand in
-    for nav_page in (GUIDE_PAGE, CATALOG_PAGE, SEARCH_PAGE):
+    for nav_page in (GUIDE_PAGE, CATALOG_PAGE, SEARCH_PAGE, RANDOM_PAGE):
         st.page_link(nav_page, width="content")
 page.run()
