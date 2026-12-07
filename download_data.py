@@ -81,6 +81,11 @@ COUNTRY_FIXES = {"Austrailia": "Australia", "United Kindom": "United Kingdom",
                  "United States": "United States of America"}      # the list's names, written as TMDB writes them
 ORIGIN_COUNTRY_NAMES = {"US": "United States of America", "FR": "France"}   # TMDB country codes used when it has no production country
 DIRECTOR_FIXES = {"Stan Brakage": "Stan Brakhage"}
+SET_DIRECTORS = {           # box sets whose tables have no director column, all by one director
+    "AK 100: 25 Films by Akira Kurosawa": "Akira Kurosawa",
+    "The First Films of Akira Kurosawa": "Akira Kurosawa",
+    "Postwar Kurosawa": "Akira Kurosawa",
+}
 WIKI_LINK_FIXES = {"Les Vacances de Monsieur Hulot": "Monsieur Hulot's Holiday"}    # a redirect that hid a duplicate film
 FINAL_STATUSES = {"ok", "disambiguation", "missing"}   # articles not downloaded again on a rerun
 EXCLUDED_BOX_SETS = ("Beastie Boys Video Anthology", "100 Years of Olympic Films: 1912-2012")
@@ -146,6 +151,66 @@ MANUAL_TMDB_IDS = {          # "Title|year", spelled exactly as in the catalogue
     "Treasure Island|1969": 470474,
     "Gap-Toothed Women|1987": 154032,
     "Adventures on the New Frontier|1961": 379895,
+    # Wrong matches, corrected by hand
+    "The Ballad of Narayama|1958": 116690,
+    "Jubal|1956": 43260,
+    # Right matches that failed the automatic check: the list's year or director differs from TMDB's
+    # (re-release years, typos, a producer credited as director, a box set with no director column)
+    "F for Fake|1975": 43003,
+    "Diva|1961": 4485,
+    "Supercop|1992": 11134,
+    "Mala Noche|1985": 383,
+    "The Gold Rush|1942": 962,
+    "A Day in the Country|1936": 43878,
+    "Blind Chance|1981": 127,
+    "Female Trouble|1974": 14267,
+    "The Flight of the Phoenix|1965": 10243,
+    "Rouge|1987": 68883,
+    "Take Out|2004": 37736,
+    "Eastern Condors|1987": 68942,
+    "Prince of Broadway|2008": 87081,
+    "Compensation|1999": 365501,
+    "Fresh Kill|1994": 375914,
+    "Days and Nights in the Forest|1995": 35867,
+    "The Blood of a Poet|1930": 36877,
+    "Dog Star Man|1961": 420240,
+    "The Making of Fanny and Alexander|1982": 114034,
+    "Hyas and Stenorhynchus|1927": 117588,
+    "The Sea Horse|1933": 117592,
+    "\"Marty\"|1953": 409952,
+    "Pan 0|1969": 163225,
+    "Pan 1|1969": 154614,
+    "Pan 2|1969": 154616,
+    "Pan 3|1969": 154518,
+    "Pan 4|1969": 163227,
+    "Zatoichi Meets the One-Armed Swordsman|1971": 24444,
+    "Marius|1931": 42818,
+    "César|1936": 43873,
+    "Soleil Ô|1970": 195841,
+    "Anthem|1991": 281178,
+    "My Lucky Stars|1985": 10044,
+    "Hotel Monterey|1972": 108831,
+    "A Tale of Winter|1990": 10241,
+    "A Tale of Spring|1992": 28213,
+    "Emitaï|1971": 128395,
+    "The Woman with the Knife|1969": 611775,
+    "The Stranger and the Fog|1974": 266230,
+    "The Love Goddess|1962": 67363,
+    "Daguerréotypes|1975": 49650,
+    "Black Panthers|1970": 144597,
+    "Sanshiro Sugata|1943": 35022,
+    "The Most Beautiful|1944": 17988,
+    "Sanshiro Sugata, Part Two|1945": 45965,
+    "The Men Who Tread on the Tiger's Tail|1945": 36916,
+    "No Regrets for Our Youth|1946": 43487,
+    "One Wonderful Sunday|1947": 45967,
+    "Scandal|1950": 32690,
+    "The Idiot|1951": 24774,
+    "I Live in Fear|1955": 21490,
+    "Madadayo|1993": 13889,
+    "The Private Life of Catherine the Great|1934": 43687,
+    "Goke, Body Snatcher from Hell|1968": 42628,
+    "The American Soldier|1970": 48267,
 }
 MANUAL_TMDB_TV_IDS = {
     "Dekalog|1988": 42699,
@@ -432,7 +497,9 @@ def build_films(app: pd.DataFrame) -> pd.DataFrame:
         # A film with no spine of its own takes the spine of its box set.
         spines = pd.concat([g["film_spine"].dropna(), g["set_spine"].dropna()]).astype(int)
         rows.append({
-            "title": best["title"], "year": best["year"], "director": best["director"],
+            "title": best["title"], "year": best["year"],
+            "director": next((d for d in g["director"] if isinstance(d, str) and d), None)
+                        or next((SET_DIRECTORS[n] for n in g["set_name"] if n in SET_DIRECTORS), None),
             "country": next((c for c in g["country"] if isinstance(c, str) and c), ""),
             "film_spine": int(spines.iloc[0]) if len(spines) else None,
             "in_main_table": bool((g["kind"] == "main").any()),
@@ -775,16 +842,23 @@ def stage_tmdb() -> None:
 
 # ==================================================================== STAGE 4: Criterion links and covers
 
-MAX_POSTERS = 20        # the most-voted English or textless posters sent to the vision model per film
+POSTER_BATCH = 20       # posters per vision request
+MAX_POSTERS = 100       # English or textless posters sent to the vision model per film, most-voted first: new covers have few votes
 VISION_WORKERS = 8
 COVER_PROMPT = ("These are numbered posters of one film. Which of them are covers of a Criterion Collection release? "
                 "Criterion covers carry the Criterion logo, a 'C' in a circle or square, with the words THE CRITERION "
                 "COLLECTION, often on the spine with a spine number. Covers of Eclipse, Criterion's budget line, count too: they "
-                "carry a lowercase 'e' logo and an Eclipse series number. Answer with the numbers of every poster that shows "
-                "either logo, clearest first, or an empty list if none does.")
+                "carry a lowercase 'e' logo and an Eclipse series number. List every poster that shows either logo, or none. "
+                "For each, say whether it shows a spine bar: a narrow vertical strip along one edge with THE CRITERION "
+                "COLLECTION and the spine number, as on the side of the box. Also say which edition it is the cover of, from "
+                "the design and any format marks: '4K UHD' (a 4K UHD band or logo), 'Blu-ray' (a Blu-ray mark, or the modern "
+                "design with a spine bar), 'DVD' (an older design without a spine bar), 'LaserDisc', or 'unknown'.")
 COVER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["criterion_posters"],
-                "properties": {"criterion_posters": {"type": "array", "items": {"type": "integer"}}}}
-POSTER_RATIO = 2 / 3      # the app's poster frame; of several Criterion covers, the closest to it is kept
+                "properties": {"criterion_posters": {"type": "array", "items": {
+                    "type": "object", "additionalProperties": False, "required": ["number", "spine_bar", "edition"],
+                    "properties": {"number": {"type": "integer"}, "spine_bar": {"type": "boolean"},
+                                   "edition": {"type": "string", "enum": ["4K UHD", "Blu-ray", "DVD", "LaserDisc", "unknown"]}}}}}}
+POSTER_RATIO = 2 / 3      # the app's poster frame; between otherwise equal Criterion covers, the closest to it is kept
 
 
 def wikidata_film_ids(session, prop: str, prefix: str = "") -> tuple[dict, dict]:
@@ -804,26 +878,29 @@ def wikidata_film_ids(session, prop: str, prefix: str = "") -> tuple[dict, dict]
 
 def criterion_cover(tm, client, model: str, tmdb_id: int, kind: str) -> str | None:
     """The file path of the film's Criterion cover among its TMDB posters, or None. When several posters are
-    Criterion covers, the one closest to the 2:3 poster shape wins, so the app does not have to shrink it."""
+    Criterion covers, one with a spine bar wins, then one the model reads as a 4K UHD edition, then the one with the
+    fewest TMDB votes: posters gather votes over the years, so the newest cover has the fewest."""
     path = RAW_TMDB / f"images_{kind}_{tmdb_id}.json"
     images = load_cache(path) if path.exists() else None
     if images is None:
         images = get_json(tm, f"{TMDB_API}/{kind}/{tmdb_id}/images", {"include_image_language": "en,null"}) or {}
         save_cache(path, images)
     posters = sorted(images.get("posters", []), key=lambda p: -p["vote_count"])[:MAX_POSTERS]
-    if not posters:
+    found = []                                                    # (poster, spine bar, edition)
+    for start in range(0, len(posters), POSTER_BATCH):           # small batches: the model misses covers among many posters
+        batch = posters[start:start + POSTER_BATCH]
+        content = [{"type": "input_text", "text": COVER_PROMPT}]
+        for n, poster in enumerate(batch, 1):
+            content += [{"type": "input_text", "text": f"Poster {n}"},
+                        {"type": "input_image", "image_url": f"https://image.tmdb.org/t/p/w342{poster['file_path']}", "detail": "low"}]
+        response = client.responses.create(model=model, input=[{"role": "user", "content": content}],
+                                           text={"format": {"type": "json_schema", "name": "cover", "strict": True, "schema": COVER_SCHEMA}})
+        found += [(batch[c["number"] - 1], c["spine_bar"], c["edition"])
+                  for c in json.loads(response.output_text)["criterion_posters"] if 1 <= c["number"] <= len(batch)]
+    if not found:
         return None
-    content = [{"type": "input_text", "text": COVER_PROMPT}]
-    for n, poster in enumerate(posters, 1):
-        content += [{"type": "input_text", "text": f"Poster {n}"},
-                    {"type": "input_image", "image_url": f"https://image.tmdb.org/t/p/w342{poster['file_path']}", "detail": "low"}]
-    response = client.responses.create(model=model, input=[{"role": "user", "content": content}],
-                                       text={"format": {"type": "json_schema", "name": "cover", "strict": True, "schema": COVER_SCHEMA}})
-    numbers = [n for n in json.loads(response.output_text)["criterion_posters"] if 1 <= n <= len(posters)]
-    if not numbers:
-        return None
-    best = min(numbers, key=lambda n: (round(abs(posters[n - 1]["aspect_ratio"] - POSTER_RATIO), 2), numbers.index(n)))
-    return posters[best - 1]["file_path"]
+    best = min(found, key=lambda f: (not f[1], f[2] != "4K UHD", f[0]["vote_count"], abs(f[0]["aspect_ratio"] - POSTER_RATIO)))
+    return best[0]["file_path"]
 
 
 def stage_criterion() -> None:

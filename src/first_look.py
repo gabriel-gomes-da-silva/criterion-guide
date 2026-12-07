@@ -36,6 +36,29 @@ TITLE_CORRECTIONS = {
     "Sweet Sweetback's Baadassss Song": "Sweet Sweetback's Baadasssss Song",
     "Poil de carvotte": "Poil de carotte",
     "Letters d'amour": "Lettres d'amour",
+    "The Private Life of Catherine the Great": "The Rise of Catherine the Great",
+    "The Love Goddess": "The Love Goddesses",
+}
+# Years and directors the source list gets wrong, keyed by its own title and year, each taken from the film's TMDB
+# record. Where TMDB has a re-release or restoration date instead (Compensation, Hotel Monterey), the list stays.
+FILM_CORRECTIONS = {
+    ("Diva", 1961): {"year": 1981},
+    ("Days and Nights in the Forest", 1995): {"year": 1970},
+    ("The Gold Rush", 1942): {"year": 1925},
+    ("A Tale of Winter", 1990): {"year": 1992},
+    ("A Tale of Spring", 1992): {"year": 1990},
+    ("The Making of Fanny and Alexander", 1982): {"year": 1984},
+    ("The Love Goddess", 1962): {"year": 1965},
+    ("Hyas and Stenorhynchus", 1927): {"year": 1929},
+    ("F for Fake", 1975): {"year": 1973},
+    ("Black Panthers", 1970): {"year": 1968},
+    ("The Flight of the Phoenix", 1965): {"director": "Robert Aldrich"},
+    ("Zatoichi Meets the One-Armed Swordsman", 1971): {"director": "Kimiyoshi Yasuda"},
+    ("Marius", 1931): {"director": "Alexander Korda"},
+    ("César", 1936): {"director": "Marcel Pagnol"},
+    ('"Marty"', 1953): {"director": "Delbert Mann"},
+    ("The Private Life of Catherine the Great", 1934): {"director": "Paul Czinner"},
+    ("Goke, Body Snatcher from Hell", 1968): {"director": "Hajime Sato"},
 }
 LIST_COLUMNS = ["keywords", "top_cast", "genres", "languages", "countries", "tmdb_directors"]     # '|'-separated text in the CSV
 
@@ -50,6 +73,9 @@ def _split_pipes(value) -> list[str]:
 def load_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
     """(films with title typos corrected and LIST_COLUMNS as lists, article manifest)."""
     films = pd.read_csv(PROCESSED / "criterion_films_enriched.csv")
+    for (title, year), fixes in FILM_CORRECTIONS.items():
+        for column, value in fixes.items():
+            films.loc[films["title"].eq(title) & films["year"].eq(year), column] = value
     films["title"] = films["title"].replace(TITLE_CORRECTIONS)
     for col in LIST_COLUMNS:
         films[col] = films[col].map(_split_pipes)
