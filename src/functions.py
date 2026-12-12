@@ -745,6 +745,52 @@ def film_key(title: str, year) -> str:
     return f"{norm(title)} {year}".strip().replace(" ", "-")
 
 
+# criterion.com pages for films Wikidata has no Criterion ID for, found on criterion.com (December 2026). They fill
+# only a missing link. Films in an anthology of shorts have no page of their own, so they link to the set's page;
+# a film's own sets are listed first, so the first one decides. Laserdisc-only titles have no page at all.
+_CRITERION = "https://www.criterion.com/films/{}"
+CRITERION_SET_LINKS = {
+    "By Brakhage: An Anthology, Volume One": _CRITERION.format(731),
+    "By Brakhage: An Anthology, Volume Two": _CRITERION.format(23953),
+    "A Hollis Frampton Odyssey": _CRITERION.format(27945),
+    "Science is Fiction: 23 Films by Jean Painlevé": _CRITERION.format(1286),
+    "Sara Gómez’s Revolutionary Cuba": "https://www.criterion.com/boxsets/9119",
+    "Les Blank: Always for Pleasure": _CRITERION.format(28658),
+    "The Golden Age of Television": _CRITERION.format(3560),
+    "W.C. Fields - Six Short Films": _CRITERION.format(618),
+    "Scorsese Shorts": _CRITERION.format(30616),
+    "The Kennedy Films of Robert Drew & Associates": _CRITERION.format(28907),
+    "Return to Reason: Four Films by Man Ray": _CRITERION.format(34101),
+}
+CRITERION_FILM_LINKS = {key: _CRITERION.format(film_id) for key, film_id in {
+    "che-part-one-2008": 20987, "che-part-two-2008": 20987,                    # one release, Che
+    "cold-water-1994": 29385, "hero-1966": 28449, "martha-graham-dance-on-film-1959": 835,
+    "human-condition-i-no-greater-love-1959": 2106, "human-condition-ii-road-to-eternity-1959": 2106,
+    "human-condition-iii-a-soldier-s-prayer-1961": 2106,                      # one release, The Human Condition
+    "ingmar-bergman-makes-a-movie-1963": 569,                                 # a supplement on Winter Light
+    "age-of-the-medici-1973": 1025, "cartesius-1974": 1026,
+    "great-chase-1962": 1079, "love-goddesses-1965": 1079,                    # released together as Three Documentaries
+    "jimi-plays-monterey-1986": 722, "shake-otis-at-monterey-1986": 722,      # one disc
+    "poto-and-cabengo-1980": 27948, "routine-pleasures-1986": 27947,
+    "symbiopsychotaxiplasm-take-one-1968": 751, "symbiopsychotaxiplasm-take-212-2005": 751,
+    "fanny-and-alexander-theatrical-version-1982": 201, "no-more-excuses-1968": 27940,
+    "non-je-ne-regrette-rien-no-regret-1993": 31183,
+}.items()}
+
+# English Wikipedia articles for films the Criterion list links none for (found through Wikidata, by the film's
+# TMDB or IMDb ID, or by title with the director confirmed), and for Contempt, whose linked article is about the
+# emotion. Only the link: their text is not in the guide's index. They fill only a missing link.
+WIKIPEDIA_LINKS = {
+    "cat-s-cradle-1959": "Cat's Cradle (film)", "colors-1976": "Rang-ha", "experience-1973": "The Experience (film)",
+    "extreme-private-eros-love-song-1974-1974": "Extreme Private Eros: Love Song 1974", "joke-1969": "The Joke (film)",
+    "party-and-guests-1966": "A Report on the Party and the Guests", "poto-and-cabengo-1980": "Poto and Cabengo",
+    "saute-ma-ville-1968": "Saute ma Ville", "shake-otis-at-monterey-1986": "Shake! Otis at Monterey",
+    "tribute-to-teachers-1977": "Tribute to the Teachers", "jimi-plays-monterey-1986": "Jimi Plays Monterey",
+    "23rd-psalm-branch-1967": "Songs (Stan Brakhage cycle)",          # the cycle it belongs to
+    "contempt-1963": "Contempt (film)",
+}
+
+
 def load_catalog() -> pd.DataFrame:
     """One row per film for the app's pages, indexed by film_key: the same cleaned table the chunks were built
     from, so low-confidence TMDB matches have no overview or poster. Sorted by title, ignoring A, An and The."""
@@ -763,6 +809,10 @@ def load_catalog() -> pd.DataFrame:
         df[column] = df[column].map(lambda value: list(value) if isinstance(value, (list, np.ndarray)) else [])
     df["decade"] = (df["year"] // 10 * 10).astype("Int64")
     df["key"] = [film_key(title, year) for title, year in zip(df["title"], df["year"])]
+    df["wikipedia_url"] = df["wikipedia_url"].fillna(df["key"].map(WIKIPEDIA_LINKS).map(wikipedia_page, na_action="ignore"))
+    first_set = df["sets"].map(lambda value: value.split(" | ")[0] if isinstance(value, str) else None)
+    df["criterion_url"] = (df["criterion_url"].fillna(df["key"].map(CRITERION_FILM_LINKS))
+                           .fillna(first_set.map(CRITERION_SET_LINKS)))
     df["sort_title"] = df["title"].map(norm)
     df["search_text"] = [norm(" ".join(str(v) for v in values if isinstance(v, str)))
                          for values in zip(df["title"], df["tmdb_original_title"], df["director"])]
