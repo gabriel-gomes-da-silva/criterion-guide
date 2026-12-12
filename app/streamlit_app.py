@@ -103,6 +103,16 @@ html[data-cg-theme="light"] .st-key-phone_nav [data-testid="stPageLink"] a { bor
 /* List view: the number and the title stay on one row, and a long title wraps beside its number. */
 [class*="st-key-row_"] { flex-wrap: nowrap !important; }
 [class*="st-key-row_"] > *:last-child { flex: 0 1 auto !important; min-width: 0 !important; }   /* as wide as its text, so the hover ends there */
+/* List view: the A-Z bar on the right stays in view while the list scrolls. Its 27 lines share 80% of the
+   window's height (at most 1.4rem each), so the whole bar fits on screen. The chosen letter is gold. */
+[data-testid="stColumn"]:has(.st-key-az) { position: sticky; top: 4rem; align-self: flex-start; }
+.st-key-az { gap: 0 !important; align-items: center; }
+.st-key-az .stElementContainer:not(:has(.stButton)) { display: none; }   /* the chosen letter's style takes no room */
+.st-key-az .stElementContainer:has(.stButton), .st-key-az .stButton { height: min(calc(80vh / 27), 1.4rem); }
+.st-key-az .stButton button { height: 100%; min-height: 0; padding: 0 0.3rem; border: none; background: transparent !important; }
+.st-key-az .stButton button p { font-size: min(calc(80vh / 27 * 0.7), 0.8rem); font-weight: 600; line-height: 1; }
+.st-key-az .stButton button:hover p { color: #b4841e; }
+html[data-cg-theme="light"] .st-key-az .stButton button:hover p { color: #8a6410; }
 /* Film page: the title starts at the top of its column, level with the top of the poster. */
 .st-key-film [data-testid="stHeadingWithActionElements"] h1 { padding-top: 0 !important; margin-top: -0.22em; }
 .st-key-film [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { justify-content: flex-start; }
@@ -111,6 +121,7 @@ html[data-cg-theme="light"] .st-key-phone_nav [data-testid="stPageLink"] a { bor
 .st-key-pager .stButton button { min-width: 2.4rem; min-height: 2.4rem; padding: 0.2rem 0.5rem; }
 .st-key-phone_nav { display: none !important; }     /* the page links row, shown only on a phone */
 @media (max-width: 640px) {
+  [data-testid="stColumn"]:has(.st-key-az) { display: none; }   /* no room beside the list on a phone */
   .st-key-pager { gap: 2px !important; flex-wrap: nowrap !important; }
   .st-key-pager .stButton button { min-width: 0; width: 24px; min-height: 32px; padding: 0; }   /* twelve buttons fit a 360 px screen */
   .st-key-pager .stButton button p { font-size: 0.85rem !important; }
@@ -493,6 +504,13 @@ def catalog_page() -> None:
     count_col, view_col = st.columns([3, 1])
     with view_col.container(horizontal_alignment="right"):
         view = st.segmented_control("View", ["Grid", "List"], default="Grid", required=True, label_visibility="collapsed")
+    initials = shown["sort_title"].str[:1].str.upper().where(lambda s: ~s.str.isdigit(), "#")
+    letter = st.session_state.get("catalog_letter") if view == "List" else None
+    if letter and not initials.eq(letter).any():            # the filters left no film under this letter
+        st.session_state.pop("catalog_letter", None)
+        letter = None
+    if letter:
+        shown = shown[initials.eq(letter)]
     with count_col:
         eyebrow(f"{len(shown):,} of {len(films):,} films")
     if shown.empty:
@@ -513,14 +531,45 @@ def catalog_page() -> None:
                     st.image(poster(film, "w342"), width="stretch")
                     film_link(key)
     else:
+        list_col, letters_col = st.columns([24, 1], gap="small")
+        with letters_col.container(key="az"):
+            alphabet_bar(initials, letter)
         first = (page - 1) * per_page + 1                    # numbering continues across pages
-        for number, (key, film) in enumerate(rows.iterrows(), first):
-            director = film["director"] if isinstance(film["director"], str) else ""
-            with st.container(horizontal=True, vertical_alignment="center", gap="small", key=f"row_{key}"):
-                st.markdown(f'<p class="row-number">{number}</p>', unsafe_allow_html=True, width="content")
-                film_link(key, f"{film['title']} ({year_text(film['year'])}) · {director}".rstrip(" ·"))
+        with list_col:
+            for number, (key, film) in enumerate(rows.iterrows(), first):
+                director = film["director"] if isinstance(film["director"], str) else ""
+                with st.container(horizontal=True, vertical_alignment="center", gap="small", key=f"row_{key}"):
+                    st.markdown(f'<p class="row-number">{number}</p>', unsafe_allow_html=True, width="content")
+                    film_link(key, f"{film['title']} ({year_text(film['year'])}) · {director}".rstrip(" ·"))
     if pages > 1:
         pager(page, pages)
+    if st.session_state.pop("catalog_scroll", False):       # the page or the letter changed: back to the top, where the new films start
+        st.html(f"""<script>/* {time.time()} */
+          document.querySelector('[data-testid="stMain"]')?.scrollTo({{top: 0}}); window.scrollTo({{top: 0}});
+        </script>""", unsafe_allow_javascript=True)
+
+
+ALPHABET = ["#"] + [chr(code) for code in range(ord("A"), ord("Z") + 1)]   # '#' gathers titles that start with a digit
+
+def alphabet_bar(initials: pd.Series, selected: str | None) -> None:
+    """The A-Z bar beside the list, a filter like the others: a letter shows only the films whose title starts with
+    it (A, An and The ignored, as in the sort), and clicking it again shows them all. `initials` holds each film's
+    letter under the other filters; letters no film there starts with are grayed out."""
+    def choose(letter: str) -> None:
+        st.session_state["catalog_letter"] = None if letter == selected else letter
+        st.session_state["catalog_page"] = 1
+        st.session_state["catalog_scroll"] = True
+
+    def key(letter: str) -> str:
+        return "az_num" if letter == "#" else f"az_{letter}"     # '#' would need escaping in the class name
+
+    if selected:    # the chosen letter turns gold; a primary button would have its own spacing and sit higher
+        st.html(f"""<style>.st-key-{key(selected)} p {{ color: #b4841e !important; }}
+          html[data-cg-theme="light"] .st-key-{key(selected)} p {{ color: #8a6410 !important; }}</style>""")
+    present = set(initials)
+    for letter in ALPHABET:
+        st.button(letter, key=key(letter), on_click=choose, args=(letter,), disabled=letter not in present)
+        # no tooltip on the chosen letter: Streamlit wraps a button that has one, which moved it up
 
 
 PAGER_NUMBERS = 10      # page numbers shown at once, around the current page
@@ -539,10 +588,6 @@ def pager(page: int, pages: int) -> None:
             st.button(str(number), key=f"pager_{number}", on_click=go, args=(number,),
                       type="primary" if number == page else "secondary")
         st.button(":material/last_page:", key="pager_last", help="Last page", on_click=go, args=(pages,), disabled=page == pages)
-    if st.session_state.pop("catalog_scroll", False):       # the page changed: back to the top, where the new films start
-        st.html(f"""<script>/* {time.time()} */
-          document.querySelector('[data-testid="stMain"]')?.scrollTo({{top: 0}}); window.scrollTo({{top: 0}});
-        </script>""", unsafe_allow_javascript=True)
 
 
 # ------------------------------------------------------------------ a random pick
