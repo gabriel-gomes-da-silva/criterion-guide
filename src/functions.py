@@ -790,6 +790,46 @@ def filter_catalog(catalog: pd.DataFrame, countries: list[str] = (), decades: li
     return catalog[keep]
 
 
+# The Editor's Picks page: a theme for some months, added over time. A film is picked when one of its TMDB keywords
+# contains a `keywords` pattern as whole words, when it has one of the `genres`, or when its overview matches
+# `overview`. `add` and `drop` list film keys by hand: films the data misses, and matches that are not on theme.
+# Keywords in PICK_IGNORED never count: they contain a theme's word without being about it.
+PICK_THEMES = {
+    11: {"title": "Noirvember", "blurb": "Film noir: crime, shadows and doomed heroes, from the classics to neo-noir.",
+         "keywords": r"film noir|neo-noir",
+         "add": ["rififi-1955", "bob-le-flambeur-1956", "le-doulos-1962", "le-deuxieme-souffle-1966",
+                 "le-cercle-rouge-1970", "classe-tous-risques-1960", "port-of-shadows-1938", "drunken-angel-1948",
+                 "pale-flower-1964", "intimidation-1960", "youth-of-the-beast-1963", "cruel-gun-story-1964",
+                 "tokyo-drifter-1966", "branded-to-kill-1967", "shock-corridor-1963", "naked-kiss-1964",
+                 "klute-1971"],
+         # tagged noir on TMDB, but thrillers, horror, melodrama or comedy instead
+         "drop": ["39-steps-1935", "casablanca-1942", "rebecca-1940", "cat-people-1942", "seventh-victim-1943",
+                  "eyes-without-a-face-1960", "green-for-danger-1946", "monsieur-verdoux-1947", "chains-1949",
+                  "scarface-1932", "choose-me-1984", "cure-1997", "le-trou-1960", "performance-1970",
+                  "silence-of-the-lambs-1991"]},
+    12: {"title": "Christmas at the Movies", "blurb": "Films set at Christmas, or around it.",
+         "keywords": r"christmas|christmastime|santa claus", "overview": r"\bchristmas\b",
+         "add": ["metropolitan-1990", "brazil-1985"]},
+}
+PICK_IGNORED = {"based on play or musical"}
+
+
+def theme_films(catalog: pd.DataFrame, month: int) -> pd.DataFrame:
+    """The films picked for one month's theme (see PICK_THEMES), in catalog order (by title)."""
+    import re
+    theme = PICK_THEMES[month]
+    keywords = re.compile(rf"\b(?:{theme['keywords']})\b", re.IGNORECASE)
+    keep = catalog["keywords"].map(lambda values: any(keywords.search(value) for value in values
+                                                      if value.lower() not in PICK_IGNORED))
+    if theme.get("genres"):
+        keep |= catalog["genres"].map(lambda values: bool(set(values) & set(theme["genres"])))
+    if theme.get("overview"):
+        keep |= catalog["overview"].fillna("").str.contains(theme["overview"], case=False, regex=True)
+    keep |= catalog.index.isin(theme.get("add", []))
+    keep &= ~catalog.index.isin(theme.get("drop", []))
+    return catalog[keep]
+
+
 def reasons_by_film(reply: dict, catalog: pd.DataFrame) -> dict[str, str]:
     """{film_key: why it is a good pick} for each pick in an answer, in the answer's order; the reason is empty
     when the answer gives none. A pick is matched to the retrieved chunk of the same title first, so that two

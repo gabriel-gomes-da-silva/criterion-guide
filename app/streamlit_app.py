@@ -8,6 +8,7 @@ reached from the links in answers, in the catalog and in search results.
 The OpenAI key is read from .env, or from .streamlit/secrets.toml, never from the code.
 """
 
+import calendar
 import datetime
 import html
 import os
@@ -113,6 +114,8 @@ html[data-cg-theme="light"] .st-key-phone_nav [data-testid="stPageLink"] a { bor
 .st-key-az .stButton button p { font-size: min(calc(80vh / 27 * 0.7), 0.8rem); font-weight: 600; line-height: 1; }
 .st-key-az .stButton button:hover p { color: #b4841e; }
 html[data-cg-theme="light"] .st-key-az .stButton button:hover p { color: #8a6410; }
+/* Editor's Picks: the theme selector takes 30% of the width on a wide screen (all of it on a phone, below). */
+.st-key-picks_month { max-width: 30%; min-width: 18rem; }
 /* Film page: the title starts at the top of its column, level with the top of the poster. */
 .st-key-film [data-testid="stHeadingWithActionElements"] h1 { padding-top: 0 !important; margin-top: -0.22em; }
 .st-key-film [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { justify-content: flex-start; }
@@ -121,16 +124,17 @@ html[data-cg-theme="light"] .st-key-az .stButton button:hover p { color: #8a6410
 .st-key-pager .stButton button { min-width: 2.4rem; min-height: 2.4rem; padding: 0.2rem 0.5rem; }
 .st-key-phone_nav { display: none !important; }     /* the page links row, shown only on a phone */
 @media (max-width: 640px) {
+  .st-key-picks_month { max-width: none; min-width: 0; }
   [data-testid="stColumn"]:has(.st-key-az) { display: none; }   /* no room beside the list on a phone */
   .st-key-pager { gap: 2px !important; flex-wrap: nowrap !important; }
   .st-key-pager .stButton button { min-width: 0; width: 24px; min-height: 32px; padding: 0; }   /* twelve buttons fit a 360 px screen */
   .st-key-pager .stButton button p { font-size: 0.85rem !important; }
   .st-key-phone_nav { display: flex !important; flex-wrap: nowrap; justify-content: space-between; margin-top: -2.5rem; }
   .st-key-phone_nav { gap: 0.4rem !important; }
-  .st-key-phone_nav > * { flex: 1 1 0 !important; min-width: 0 !important; }     /* four links share the width */
+  .st-key-phone_nav > * { flex: 1 1 0 !important; min-width: 0 !important; }     /* five links share the width */
   .st-key-phone_nav [data-testid="stPageLink"] a { justify-content: center; padding: 0.25rem 0.2rem;
                                                    border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; }
-  .st-key-phone_nav a > span:has([data-testid="stIconMaterial"]) { display: none; }   /* text only, so all four fit */
+  .st-key-phone_nav a > span:has([data-testid="stIconMaterial"]) { display: none; }   /* text only, so all five fit */
   .st-key-phone_nav [data-testid="stPageLink"] p { white-space: nowrap; }
   .st-key-grid > * { flex-basis: calc((100% - 0.5rem) / 2) !important; }
   [class*="st-key-filter_"] [data-testid="stWidgetLabel"] p { font-size: calc(0.875rem * 1.1) !important; }
@@ -496,6 +500,15 @@ def filtered_films(films: pd.DataFrame, prefix: str = "") -> pd.DataFrame:
     return filter_catalog(films, countries, decades, genres)
 
 
+def film_grid(rows: pd.DataFrame) -> None:
+    """Films as poster cards, five across (two on a phone), each a link to the film's page."""
+    with st.container(horizontal=True, gap="small", key="grid"):        # cards per row are set in the styles above
+        for key, film in rows.iterrows():
+            with st.container(key=f"card_{key}"):      # styled as one clickable card (see the styles above)
+                st.image(poster(film, "w342"), width="stretch")
+                film_link(key)
+
+
 def catalog_page() -> None:
     films = catalog()
     st.title("CATALOG")
@@ -525,11 +538,7 @@ def catalog_page() -> None:
     rows = shown.iloc[(page - 1) * per_page: page * per_page]
 
     if view == "Grid":
-        with st.container(horizontal=True, gap="small", key="grid"):        # cards per row are set in the styles above
-            for key, film in rows.iterrows():
-                with st.container(key=f"card_{key}"):      # styled as one clickable card (see the styles above)
-                    st.image(poster(film, "w342"), width="stretch")
-                    film_link(key)
+        film_grid(rows)
     else:
         list_col, letters_col = st.columns([24, 1], gap="small")
         with letters_col.container(key="az"):
@@ -621,6 +630,29 @@ def random_page() -> None:
     film_details(films.loc[current])
 
 
+# ------------------------------------------------------------------ editor's picks
+
+def picks_page() -> None:
+    """A monthly theme (see PICK_THEMES; some months have none yet), opening on this month's or the next one's,
+    with the films it picks as a grid."""
+    films = catalog()
+    st.title("EDITOR'S PICKS")
+    st.markdown('<p class="tagline">Each month, a selection of films from the Collection around a theme '
+                'of the season.</p>', unsafe_allow_html=True)
+    this_month = datetime.date.today().month
+    months = [month for step in range(12) if (month := (this_month - 1 + step) % 12 + 1) in PICK_THEMES]
+    # this month first, then the year ahead; only months that have a theme so far
+    month = st.selectbox("Theme", months, key="picks_month", label_visibility="collapsed",
+                         format_func=lambda m: f"{calendar.month_name[m]} · {PICK_THEMES[m]['title']}"
+                                               + (" (this month)" if m == this_month else ""))
+    theme = PICK_THEMES[month]
+    picks = theme_films(films, month)
+    st.header(theme["title"])
+    st.markdown(f'<p class="tagline">{html.escape(theme["blurb"])}</p>', unsafe_allow_html=True)
+    eyebrow(f"{len(picks):,} films")
+    film_grid(picks)
+
+
 # ------------------------------------------------------------------ search
 
 def search_page() -> None:
@@ -640,6 +672,7 @@ def search_page() -> None:
 
 GUIDE_PAGE = st.Page(guide_page, title="Guide", icon=":material/chat:", url_path="guide", default=True)
 CATALOG_PAGE = st.Page(catalog_page, title="Catalog", icon=":material/grid_view:", url_path="catalog")
+PICKS_PAGE = st.Page(picks_page, title="Editor's Picks", icon=":material/star:", url_path="picks")
 SEARCH_PAGE = st.Page(search_page, title="Search", icon=":material/search:", url_path="search")
 RANDOM_PAGE = st.Page(random_page, title="Random", icon=":material/casino:", url_path="random")
 FILM_PAGE = st.Page(film_page, title="Film", url_path="film", visibility="hidden")
@@ -654,8 +687,8 @@ with st.sidebar:
              "How well a pick fits a mood is subjective and measured on TMDB keywords and Wikipedia plot descriptions.")
     st.caption(f" Developed by Gabriel Gomes da Silva, 2026. \n Wikipedia text: CC BY-SA 4.0. {TMDB_NOTICE}")
 
-page = st.navigation([GUIDE_PAGE, CATALOG_PAGE, SEARCH_PAGE, RANDOM_PAGE, FILM_PAGE], position="top")
+page = st.navigation([GUIDE_PAGE, CATALOG_PAGE, PICKS_PAGE, SEARCH_PAGE, RANDOM_PAGE, FILM_PAGE], position="top")
 with st.container(horizontal=True, gap="small", key="phone_nav"):     # on a phone the top bar is hidden, so these stand in
-    for nav_page in (GUIDE_PAGE, CATALOG_PAGE, SEARCH_PAGE, RANDOM_PAGE):
-        st.page_link(nav_page, width="content")
+    for nav_page in (GUIDE_PAGE, CATALOG_PAGE, PICKS_PAGE, SEARCH_PAGE, RANDOM_PAGE):
+        st.page_link(nav_page, label="Picks" if nav_page is PICKS_PAGE else None, width="content")    # short, so five fit
 page.run()
