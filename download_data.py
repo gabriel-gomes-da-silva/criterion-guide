@@ -87,6 +87,18 @@ SET_DIRECTORS = {           # box sets whose tables have no director column, all
     "Postwar Kurosawa": "Akira Kurosawa",
 }
 WIKI_LINK_FIXES = {"Les Vacances de Monsieur Hulot": "Monsieur Hulot's Holiday"}    # a redirect that hid a duplicate film
+# "Title|year" (as in the catalogue) -> English Wikipedia article, for films the list links no article for (found
+# through Wikidata by their TMDB or IMDb ID, or by title with the director confirmed), and for Contempt, whose link
+# is the emotion's article. Not Saute ma ville or Tribute to Teachers: Wikidata links them to redirects to their
+# directors' articles.
+WIKI_ARTICLES = {
+    "Cat's Cradle|1959": "Cat's Cradle (film)", "Colors|1976": "Rang-ha", "Experience|1973": "The Experience (film)",
+    "Extreme Private Eros: Love Song 1974|1974": "Extreme Private Eros: Love Song 1974", "The Joke|1969": "The Joke (film)",
+    "Party and Guests|1966": "A Report on the Party and the Guests", "Poto and Cabengo|1980": "Poto and Cabengo",
+    "Shake! Otis at Monterey|1986": "Shake! Otis at Monterey", "Jimi Plays Monterey|1986": "Jimi Plays Monterey",
+    "23rd Psalm Branch|1967": "Songs (Stan Brakhage cycle)",          # the cycle it belongs to
+    "Contempt|1963": "Contempt (film)",
+}
 FINAL_STATUSES = {"ok", "disambiguation", "missing"}   # articles not downloaded again on a rerun
 EXCLUDED_BOX_SETS = ("Beastie Boys Video Anthology", "100 Years of Olympic Films: 1912-2012")
 SPLIT_LIST_ENTRIES = {       # one row on the page -> several films
@@ -541,6 +553,7 @@ def stage_list(refresh: bool = False) -> None:
     for col in ("film_spine", "set_spine", "year"):
         app[col] = app[col].astype("Int64")
     films = add_manual_films(build_films(app))
+    films["wiki_title"] = [WIKI_ARTICLES.get(film_key(f), f["wiki_title"]) for _, f in films.iterrows()]
     films["revid"] = revid
     OUT.mkdir(parents=True, exist_ok=True)
     films.to_csv(FILMS_CSV, index=False)

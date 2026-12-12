@@ -777,19 +777,6 @@ CRITERION_FILM_LINKS = {key: _CRITERION.format(film_id) for key, film_id in {
     "non-je-ne-regrette-rien-no-regret-1993": 31183,
 }.items()}
 
-# English Wikipedia articles for films the Criterion list links none for (found through Wikidata, by the film's
-# TMDB or IMDb ID, or by title with the director confirmed), and for Contempt, whose linked article is about the
-# emotion. Only the link: their text is not in the guide's index. They fill only a missing link.
-WIKIPEDIA_LINKS = {
-    "cat-s-cradle-1959": "Cat's Cradle (film)", "colors-1976": "Rang-ha", "experience-1973": "The Experience (film)",
-    "extreme-private-eros-love-song-1974-1974": "Extreme Private Eros: Love Song 1974", "joke-1969": "The Joke (film)",
-    "party-and-guests-1966": "A Report on the Party and the Guests", "poto-and-cabengo-1980": "Poto and Cabengo",
-    "saute-ma-ville-1968": "Saute ma Ville", "shake-otis-at-monterey-1986": "Shake! Otis at Monterey",
-    "tribute-to-teachers-1977": "Tribute to the Teachers", "jimi-plays-monterey-1986": "Jimi Plays Monterey",
-    "23rd-psalm-branch-1967": "Songs (Stan Brakhage cycle)",          # the cycle it belongs to
-    "contempt-1963": "Contempt (film)",
-}
-
 
 def load_catalog() -> pd.DataFrame:
     """One row per film for the app's pages, indexed by film_key: the same cleaned table the chunks were built
@@ -809,7 +796,6 @@ def load_catalog() -> pd.DataFrame:
         df[column] = df[column].map(lambda value: list(value) if isinstance(value, (list, np.ndarray)) else [])
     df["decade"] = (df["year"] // 10 * 10).astype("Int64")
     df["key"] = [film_key(title, year) for title, year in zip(df["title"], df["year"])]
-    df["wikipedia_url"] = df["wikipedia_url"].fillna(df["key"].map(WIKIPEDIA_LINKS).map(wikipedia_page, na_action="ignore"))
     first_set = df["sets"].map(lambda value: value.split(" | ")[0] if isinstance(value, str) else None)
     df["criterion_url"] = (df["criterion_url"].fillna(df["key"].map(CRITERION_FILM_LINKS))
                            .fillna(first_set.map(CRITERION_SET_LINKS)))
