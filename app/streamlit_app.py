@@ -429,7 +429,7 @@ def guide_page() -> None:
 
 FILM_LINKS = [("Criterion", "criterion_url"), ("TMDB", "tmdb_url"), ("Wikipedia", "wikipedia_url"), ("IMDb", "imdb_url"),
               ("Letterboxd", "letterboxd_url"), ("Metacritic", "metacritic_url"), ("JustWatch", "justwatch_url")]
-JUSTWATCH_SEARCH = "https://www.justwatch.com/us/search?q={}"    # JustWatch has no open ID to link a film page by, so search its title and year
+JUSTWATCH_SEARCH = "https://www.justwatch.com/us/search?q={}&content_type={}"    # JustWatch has no open ID to link a film page by, so search its title and year, filtered to movies or TV shows
 
 def film_page() -> None:
     films = catalog()
@@ -456,8 +456,11 @@ def film_details(film: pd.Series) -> None:
                  ", ".join(film["countries"]) or None, ", ".join(film["genres"]) or None]
         st.caption(" · ".join(fact for fact in facts if fact))
         film = film.copy()
-        query = f"{film['title']} {year_text(film['year'])}".strip()      # the year tells remakes and namesakes apart
-        film["justwatch_url"] = JUSTWATCH_SEARCH.format(urllib.parse.quote(query, safe=""))
+        is_tv = "themoviedb.org/tv/" in str(film.get("tmdb_url"))    # TMDB files series under /tv/
+        episode = is_tv and (catalog()["tmdb_url"] == film["tmdb_url"]).sum() > 1    # one of several titles from a series (Small Axe)
+        title = film["tmdb_original_title"] if episode else film["title"]    # JustWatch lists the series, not its parts
+        query = f"{title} {year_text(film['year'])}".strip()      # the year tells remakes and namesakes apart
+        film["justwatch_url"] = JUSTWATCH_SEARCH.format(urllib.parse.quote(query, safe=""), "show" if is_tv else "movie")
         links = [f"[{name}]({film.get(column)})" for name, column in FILM_LINKS if isinstance(film.get(column), str)]
         if links:
             st.markdown(" · ".join(links))
@@ -553,13 +556,11 @@ def random_page() -> None:
     if pool.empty:
         st.markdown('<p class="notice">No film matches these filters.</p>', unsafe_allow_html=True)
         return
-    count_col, button_col = st.columns([3, 1], vertical_alignment="center")
-    with count_col:
-        eyebrow(f"Drawing from {len(pool):,} films")
+    eyebrow(f"Drawing from {len(pool):,} films")
     seen = st.session_state.setdefault("random_seen", set())
     current = st.session_state.get("random_pick")
-    with button_col.container(horizontal_alignment="right"):
-        rolled = st.button("Roll the dice", icon=":material/casino:", type="primary")
+    tagline = st.empty()                                    # filled below only while nothing is drawn, so it sits above the button
+    rolled = st.button("Roll the dice", icon=":material/casino:", type="primary")
     if rolled:
         fresh = pool.index.difference(sorted(seen))
         if fresh.empty:                                     # every film here has been drawn: start over
@@ -570,7 +571,7 @@ def random_page() -> None:
         st.session_state["random_pick"] = current
     elif current not in pool.index:                         # nothing drawn yet, or the filters left the last pick out
         st.session_state.pop("random_pick", None)
-        st.markdown('<p class="tagline">Roll the dice to draw a film.</p>', unsafe_allow_html=True)
+        tagline.markdown('<p class="tagline">Roll the dice to draw a film.</p>', unsafe_allow_html=True)
         return
     film_details(films.loc[current])
 
