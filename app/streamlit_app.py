@@ -102,7 +102,7 @@ html[data-cg-theme="light"] .st-key-phone_nav [data-testid="stPageLink"] a { bor
 [class*="st-key-row_"] [data-testid="stPageLink"] p { line-height: 1.3; }
 /* List view: the number and the title stay on one row, and a long title wraps beside its number. */
 [class*="st-key-row_"] { flex-wrap: nowrap !important; }
-[class*="st-key-row_"] > *:last-child { flex: 1 1 auto !important; min-width: 0 !important; }
+[class*="st-key-row_"] > *:last-child { flex: 0 1 auto !important; min-width: 0 !important; }   /* as wide as its text, so the hover ends there */
 /* Film page: the title starts at the top of its column, level with the top of the poster. */
 .st-key-film [data-testid="stHeadingWithActionElements"] h1 { padding-top: 0 !important; margin-top: -0.22em; }
 .st-key-film [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { justify-content: flex-start; }
