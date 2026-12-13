@@ -43,9 +43,14 @@ st.set_page_config(page_title=PRODUCT, page_icon="🎞️", layout="wide")
 # Colors and the body font are set in .streamlit/config.toml. These styles add the title font and the gold labels.
 # Each licensed font comes first; until its file is in app/static/fonts/, a free Google font stands in.
 st.html("""<style>
-@import url('https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Archivo+Narrow:wght@600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@800&family=Archivo+Narrow:wght@600&family=Bebas+Neue&display=swap');
 @font-face { font-family: 'Extenda 30 Deca'; src: url('app/static/fonts/Extenda30Deca.ttf'); }
 button, button p { font-family: 'ITC Franklin Gothic LT Condensed', 'Archivo Narrow', sans-serif; }   /* body text is Book Compressed */
+/* Page titles (CATALOG, SEARCH...) in Bebas Neue, a free all-caps display face; not the app's name (Extenda, below)
+   nor a film's title on its page. */
+[data-testid="stHeadingWithActionElements"] h1:not(.brand):not(.st-key-film *) { font-family: 'Bebas Neue', sans-serif !important;
+  font-weight: normal !important; letter-spacing: 0.02em;
+  font-size: min(4.125rem, 14vw) !important; }   /* 1.5 times Streamlit's 2.75rem; smaller on a phone so it fits */
 h1.brand { font-family: 'Extenda 30 Deca', 'Big Shoulders Display', sans-serif !important; font-weight: normal !important; font-size: min(12.5rem, 22vw) !important;
          line-height: 1; letter-spacing: -0.005em; text-transform: uppercase; color: #ffffff; margin: 0 0 0.5rem; }
 p.eyebrow { font-family: 'ITC Franklin Gothic LT Condensed', 'Archivo Narrow', sans-serif; font-weight: 600;
@@ -116,6 +121,8 @@ html[data-cg-theme="light"] .st-key-phone_nav [data-testid="stPageLink"] a { bor
 html[data-cg-theme="light"] .st-key-az .stButton button:hover p { color: #8a6410; }
 /* Editor's Picks: the theme selector takes 30% of the width on a wide screen (all of it on a phone, below). */
 .st-key-picks_month { max-width: 30%; min-width: 18rem; }
+/* Random pick: room between the dice button and the film it draws. */
+.st-key-roll { margin-bottom: 2.5rem; }
 /* Film page: the title starts at the top of its column, level with the top of the poster. */
 .st-key-film [data-testid="stHeadingWithActionElements"] h1 { padding-top: 0 !important; margin-top: -0.22em; }
 .st-key-film [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { justify-content: flex-start; }
@@ -513,8 +520,8 @@ def film_grid(rows: pd.DataFrame) -> None:
 def catalog_page() -> None:
     films = catalog()
     st.title("CATALOG")
-    st.markdown('<p class="tagline">Browse the whole Collection. Narrow it by country, decade or genre.',
-    unsafe_allow_html=True)
+    st.markdown('<p class="tagline">Browse the whole Collection. Narrow it by country, decade or genre.</p>',
+                unsafe_allow_html=True)
     shown = filtered_films(films)
 
     count_col, view_col = st.columns([3, 1])
@@ -619,7 +626,7 @@ def random_page() -> None:
     seen = st.session_state.setdefault("random_seen", set())
     current = st.session_state.get("random_pick")
     tagline = st.empty()                                    # filled below only while nothing is drawn, so it sits above the button
-    rolled = st.button("Roll the dice", icon=":material/casino:", type="primary")
+    rolled = st.button("Roll the dice", icon=":material/casino:", type="primary", key="roll")
     if rolled:
         fresh = pool.index.difference(sorted(seen))
         if fresh.empty:                                     # every film here has been drawn: start over
