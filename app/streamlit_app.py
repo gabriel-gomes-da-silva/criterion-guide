@@ -390,8 +390,8 @@ def ask(question: str, history: list[dict]) -> dict:
 
 def guide_page() -> None:
     st.markdown(f'<h1 class="brand">{PRODUCT}</h1>', unsafe_allow_html=True)
-    st.markdown('<p class="tagline">Ask for a film from the Criterion Collection by mood, plot or vibe. '
-                "Or get recommendations by decade, country, genre or director.<br>"
+    st.markdown('<p class="tagline">Ask for a film from the Criterion Collection by mood, plot or vibe; '
+                "or get recommendations by decade, country, genre or director.<br>"
                 "Every answer comes from Wikipedia and TMDB, with its sources, and it says when it doesn't know.</p>",
                 unsafe_allow_html=True)
     load_core()
@@ -513,12 +513,8 @@ def film_grid(rows: pd.DataFrame) -> None:
 def catalog_page() -> None:
     films = catalog()
     st.title("CATALOG")
-    st.markdown('<p class="tagline">Browse the whole Collection. Narrow it by country, decade or genre.' \
-    # ': choose as many .'
-                # "as you like in each, and a film shows when it matches one of them in every filter you set. "
-                # "In list view, the letters on the right show only the titles that start with one.</p>"
-                ,
-                unsafe_allow_html=True)
+    st.markdown('<p class="tagline">Browse the whole Collection. Narrow it by country, decade or genre.',
+    unsafe_allow_html=True)
     shown = filtered_films(films)
 
     count_col, view_col = st.columns([3, 1])
