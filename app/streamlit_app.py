@@ -127,6 +127,8 @@ html[data-cg-theme="light"] .st-key-az .stButton button:hover p { color: #8a6410
 html[data-cg-theme="light"] .st-key-month_pick [data-testid="stPageLink"] p { color: #8a6410; }
 /* Random pick: room between the dice button and the film it draws. */
 .st-key-roll { margin-bottom: 2.5rem; }
+/* Film page: room between the "More like this" label and its posters. */
+.st-key-more_like p.eyebrow { margin-bottom: 1rem; }
 /* Film page: the title starts at the top of its column, level with the top of the poster. */
 .st-key-film [data-testid="stHeadingWithActionElements"] h1 { padding-top: 0 !important; margin-top: -0.22em; }
 .st-key-film [data-testid="stColumn"] > [data-testid="stVerticalBlock"] { justify-content: flex-start; }
@@ -512,7 +514,7 @@ def film_details(film: pd.Series) -> None:
             st.caption("No Criterion page: released only on laserdisc, now out of print.")
     if similar := similar_films(similarity(), film.name):
         _, more, _ = st.columns([0.35, 2.25, 0.3], gap="large")     # lined up with the poster and the details above
-        with more:
+        with more.container(key="more_like"):
             eyebrow("More like this")
             film_grid(catalog().loc[similar])
 
