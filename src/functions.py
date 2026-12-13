@@ -203,16 +203,23 @@ def update_index(documents: list[dict], path: Path = CHROMA_DIR) -> dict:
     gone = sorted(old.keys() - new_ids)
     for start in range(0, len(gone), 2000):
         collection.delete(ids=gone[start:start + 2000])
+    # A chunk that changes is deleted and added again: Chroma's upsert merges metadata, so a flag the chunk no
+    # longer has (a country renamed, say) would otherwise stay on it.
     for start in range(0, len(embed), 2000):
         batch = embed[start:start + 2000]
-        collection.upsert(ids=[d["chunk_id"] for d in batch], embeddings=_embed([d["embed_text"] for d in batch]),
-                          documents=[d["embed_text"] for d in batch], metadatas=[_chunk_metadata(d) for d in batch])
+        ids = [d["chunk_id"] for d in batch]
+        vectors = _embed([d["embed_text"] for d in batch])
+        collection.delete(ids=[i for i in ids if i in old])
+        collection.add(ids=ids, embeddings=vectors, documents=[d["embed_text"] for d in batch],
+                       metadatas=[_chunk_metadata(d) for d in batch])
     for start in range(0, len(relabel), 2000):
         batch = relabel[start:start + 2000]
-        kept = collection.get(ids=[d["chunk_id"] for d in batch], include=["embeddings"])
+        ids = [d["chunk_id"] for d in batch]
+        kept = collection.get(ids=ids, include=["embeddings"])
         vectors = dict(zip(kept["ids"], kept["embeddings"]))
-        collection.upsert(ids=[d["chunk_id"] for d in batch], embeddings=[vectors[d["chunk_id"]] for d in batch],
-                          documents=[d["embed_text"] for d in batch], metadatas=[_chunk_metadata(d) for d in batch])
+        collection.delete(ids=ids)
+        collection.add(ids=ids, embeddings=[vectors[i] for i in ids], documents=[d["embed_text"] for d in batch],
+                       metadatas=[_chunk_metadata(d) for d in batch])
     return {"embedded": len(embed), "relabelled": len(relabel), "deleted": len(gone), "total": collection.count()}
 
 
@@ -316,6 +323,8 @@ Use null for anything the question does not state explicitly.
 - year_min, year_max: the release years. "the 1970s" is 1970 to 1979.
 - genre: only when the question asks for a kind of film, as in "a comedy". A theme is not a genre: "films that deal with war" has no genre.
 - country: the country that produced the film, in English, as a full name such as "Japan" or "United States of America".
+  For a country that no longer exists, use the name it had then: "Soviet Union" (Russian or Soviet films before 1992),
+  "Czechoslovakia" (Czech or Slovak films before 1993), "Yugoslavia". Hong Kong is its own country, apart from China.
 - director: the director's full name, only when the question names the person.
 - runtime_min, runtime_max: the film's length in minutes, only when the question states a limit. "under 100 minutes" is a runtime_max of 99.
 - director_of_spine: the spine number, only when the question identifies the director through a film's spine number.

@@ -495,12 +495,21 @@ def decade_label(decade: int) -> str:
     return f"{decade}s"
 
 
+COUNTRY_LABELS = {      # how the country filter shows a name: the years of a country that no longer exists
+    "United States of America": "United States",
+    "Soviet Union": "Soviet Union (until 1991)",
+    "Czechoslovakia": "Czechoslovakia (until 1992)",
+    "Yugoslavia": "Yugoslavia (until 1992)",
+}
+
 def filtered_films(films: pd.DataFrame, prefix: str = "") -> pd.DataFrame:
     """The country, decade and genre filters in one row, and the films that pass them. Each page gives its
     own `prefix`, so it keeps its own choices."""
     country_col, decade_col, genre_col = st.container(key=f"filters{prefix}").columns(3)
     countries = country_col.multiselect("Country", key=f"filter_{prefix}country", placeholder="All",
-                                        options=sorted({c for values in films["countries"] for c in values}))
+                                        format_func=lambda name: COUNTRY_LABELS.get(name, name),
+                                        options=sorted({c for values in films["countries"] for c in values},
+                                                       key=lambda name: COUNTRY_LABELS.get(name, name)))
     decades = decade_col.multiselect("Decade", key=f"filter_{prefix}decade", placeholder="All", format_func=decade_label,
                                      options=sorted(films["decade"].dropna().astype(int).unique()))
     genres = genre_col.multiselect("Genre", key=f"filter_{prefix}genre", placeholder="All",

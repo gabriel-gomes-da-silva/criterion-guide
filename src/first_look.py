@@ -60,6 +60,19 @@ FILM_CORRECTIONS = {
     ("The Private Life of Catherine the Great", 1934): {"director": "Paul Czinner"},
     ("Goke, Body Snatcher from Hell", 1968): {"director": "Hajime Sato"},
 }
+# TMDB country names that differ for one place: merged into one name. Countries that no longer exist (Soviet Union,
+# Czechoslovakia, Yugoslavia) keep their name, the country the film was made in; Hong Kong and Taiwan stay apart
+# from China, as in film history.
+COUNTRY_CORRECTIONS = {
+    "Hong Kong SAR China": "Hong Kong",
+    "United States": "United States of America",
+    "Macedonia": "North Macedonia",                 # renamed in 2019
+    "Cote D'Ivoire": "Côte d'Ivoire",
+    "Northern Ireland": "United Kingdom",           # part of it
+    # Malcolm X, The Man Who Fell to Earth and One Sings, the Other Doesn't list it beside their real countries,
+    # most likely for a company registered there; none was made there.
+    "Netherlands Antilles": None,
+}
 LIST_COLUMNS = ["keywords", "top_cast", "genres", "languages", "countries", "tmdb_directors"]     # '|'-separated text in the CSV
 
 
@@ -71,7 +84,7 @@ def _split_pipes(value) -> list[str]:
 
 
 def load_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(films with title typos corrected and LIST_COLUMNS as lists, article manifest)."""
+    """(films with title typos and country names corrected and LIST_COLUMNS as lists, article manifest)."""
     films = pd.read_csv(PROCESSED / "criterion_films_enriched.csv")
     for (title, year), fixes in FILM_CORRECTIONS.items():
         for column, value in fixes.items():
@@ -79,6 +92,8 @@ def load_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
     films["title"] = films["title"].replace(TITLE_CORRECTIONS)
     for col in LIST_COLUMNS:
         films[col] = films[col].map(_split_pipes)
+    films["countries"] = films["countries"].map(      # one name per place, each once, in TMDB's order
+        lambda names: [name for name in dict.fromkeys(COUNTRY_CORRECTIONS.get(name, name) for name in names) if name])
     manifest = pd.read_csv(MANIFEST)
     return films, manifest
 
