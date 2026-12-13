@@ -23,15 +23,16 @@ Gabriel Gomes
 | Source | What it gives | Licence |
 |---|---|---|
 | Wikipedia's [List of films in the Criterion Collection](https://en.wikipedia.org/wiki/List_of_films_in_the_Criterion_Collection) | The catalog: 1,933 distinct films (December 2026), with title, director, year, country and spine number | CC BY-SA |
-| The Wikipedia article of each film (1,764 films have one), plus the page on the Collection itself | Plot, production, release, reception and themes | CC BY-SA |
+| The Wikipedia article of each film (1,775 films have one), plus the page on the Collection itself | Plot, production, release, reception and themes | CC BY-SA |
 | [TMDB](https://www.themoviedb.org/), The Movie Database, a community-built film database with a public API | Genres, runtime, countries, overview, keywords, cast and poster URL | Non-commercial use |
 
-**Unit of retrieval.** One chunk, from one section of one source, with the film's metadata attached (year, decade, director, country, genres, runtime) so it can be filtered and cited. There are 27,699 chunks in all (27,576 in the 1,928-film build the notebooks evaluate).
+**Unit of retrieval.** One chunk, from one section of one source, with the film's metadata attached (year, decade, director, country, genres, runtime) so it can be filtered and cited. There are 27,814 chunks in all (27,576 in the 1,928-film build the notebooks evaluate).
 
 **Traps found and handled.**
 
 - **Spelling and matching.** The list contains spelling errors, and a film can appear more than once. Some films matched the wrong TMDB record, so some joins were checked and fixed by hand.
-- **Inconsistent metadata.** Country names came in several forms ("US", "United States", "United States of America"), and these were unified.
+- **Inconsistent metadata.** Country names came in several forms ("US", "United States", "United States of America"), and these were unified. Countries that no longer exist keep their historical names (Soviet Union, Czechoslovakia, Yugoslavia), and Hong Kong stays apart from China.
+- **Co-productions.** TMDB lists every co-producing country, so *Frances Ha* appeared under Brazil. Each film has a main country for the filters, from the Wikipedia list or a hand fix, and its page names the co-producers.
 - **Wrong articles.** Disambiguation pages, and articles that are probably about another film, are left out and listed in a report.
 - **Spoilers.** Plot chunks are flagged as spoilers, so recommendations can lean on other sections.
 
@@ -156,13 +157,15 @@ cd src && python prepare_documents.py && cd ..
 streamlit run app/streamlit_app.py
 ```
 
-The app opens at `http://localhost:8501`. It has five pages:
+The app opens at `http://localhost:8501`. It has these pages:
 
 - **Guide**, a chat where you ask for films. Answers link to each film's page and list their sources, and follow-up questions keep the context.
-- **Catalog**, every film in alphabetical order, as a poster grid or a list, filtered by country, decade and genre.
-- **Search**, by title or director.
+- **Catalog**, every film in alphabetical order, as a poster grid or a list, filtered by country, decade and genre, with an A–Z bar to jump by first letter.
+- **Editor's Picks**, a themed selection each month, such as Noirvember (classic film noir, 1940–1959) and Christmas at the Movies. Films are chosen by their TMDB keywords and overview, then adjusted by hand. The Guide page points to the current month's theme.
+- **Search**, by title, original title or director. It tolerates typos: when nothing matches as typed, it looks for close spellings, so "Kurosowa" finds Kurosawa.
 - **Random**, one film drawn at random from the Collection, or from a country, decade or genre. It does not repeat a film until all of them have been drawn.
-- **Film pages**, with the poster (the Criterion cover when TMDB has one), director, year, overview and links to Criterion, TMDB, Wikipedia, IMDb, Letterboxd, Metacritic and JustWatch (a search for the title and year, as JustWatch has no open film ID).
+- **Watchlist**, the films a visitor has saved, kept in their own browser as cookies, so no account is needed.
+- **Film pages**, with the poster (the Criterion cover when TMDB has one), director, year, overview, main country and co-producers, and links to Criterion, TMDB, Wikipedia, IMDb, Letterboxd, Metacritic and JustWatch (a search for the title and year, as JustWatch has no open film ID). Laserdisc-only releases, which have no page on criterion.com, say so. Each page has a button to save the film to the watchlist, and **More like this**: up to five films with the closest TMDB overview in the index, lifted by shared keywords and genres. It reuses the stored embeddings, so it needs no model call.
 
 **Adding new films.** Criterion adds films every month. To bring them in, run:
 
@@ -170,7 +173,7 @@ The app opens at `http://localhost:8501`. It has five pages:
 python update_collection.py            # add --upload to send the new files to the deployed app's dataset
 ```
 
-It fetches Wikipedia's list again and runs every download stage, which only fetch what is new. It then rebuilds the chunks and updates the index in place, embedding only the new or changed chunks. It ends by listing the films added. A film Criterion has announced but Wikipedia does not list yet can go in [`data/manual_additions.csv`](data/manual_additions.csv), one row per film (title and year at least), followed by `python update_collection.py --no-refresh`. The evaluation runs are not repeated, so the scores in the notebooks describe the 1,928-film build.
+It fetches Wikipedia's list again and runs every download stage, which only fetch what is new. It is meant to run once a month, for example from a scheduled job (cron, or launchd on macOS), since Criterion announces its releases monthly. It then rebuilds the chunks and updates the index in place, embedding only the new or changed chunks. It ends by listing the films added. A film Criterion has announced but Wikipedia does not list yet can go in [`data/manual_additions.csv`](data/manual_additions.csv), one row per film (title and year at least), followed by `python update_collection.py --no-refresh`. The evaluation runs are not repeated, so the scores in the notebooks describe the 1,928-film build.
 
 **Fonts.** The app's look uses licensed fonts (Extenda 30 Deca and ITC Franklin Gothic) that are not in the public repository. The deployed app downloads them from the private dataset, with the index. Without them it falls back to free Google Fonts, and everything works the same. See [`app/static/fonts/README.md`](app/static/fonts/README.md).
 
