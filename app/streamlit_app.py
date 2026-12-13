@@ -289,11 +289,19 @@ def load_core():
     return collection, titles, settings
 
 
+@st.cache_resource(show_spinner="Finding similar films...")
+def similarity():
+    """What "More like this" compares (see similar_films), from the index alone: no embedding model to load."""
+    import chromadb
+    return similarity_index(catalog(), chromadb.PersistentClient(path=str(CHROMA_DIR)).get_collection(COLLECTION_NAME))
+
+
 if files_refreshed["pending"]:            # new files arrived while this server was running: load them, once
     files_refreshed["pending"] = False
     from chromadb.api.client import SharedSystemClient
     SharedSystemClient.clear_system_cache()                     # Chroma keeps the old index open otherwise
     load_core.clear()
+    similarity.clear()
     st.cache_data.clear()                                       # the catalog
 
 
@@ -468,6 +476,11 @@ def film_page() -> None:
         st.page_link(CATALOG_PAGE, label="Browse the catalog", icon=":material/grid_view:")
         return
     film_details(films.loc[key])
+    if st.session_state.get("film_shown") != key:      # a new film (from "More like this", say): start at its top
+        st.session_state["film_shown"] = key
+        st.html(f"""<script>/* {time.time()} */
+          document.querySelector('[data-testid="stMain"]')?.scrollTo({{top: 0}}); window.scrollTo({{top: 0}});
+        </script>""", unsafe_allow_javascript=True)
 
 
 def film_details(film: pd.Series) -> None:
@@ -497,6 +510,11 @@ def film_details(film: pd.Series) -> None:
             st.markdown(" · ".join(links))
         if film["laserdisc_only"] and not isinstance(film["criterion_url"], str):    # criterion.com has no page for these
             st.caption("No Criterion page: released only on laserdisc, now out of print.")
+    if similar := similar_films(similarity(), film.name):
+        _, more, _ = st.columns([0.35, 2.25, 0.3], gap="large")     # lined up with the poster and the details above
+        with more:
+            eyebrow("More like this")
+            film_grid(catalog().loc[similar])
 
 
 # ------------------------------------------------------------------ the catalog

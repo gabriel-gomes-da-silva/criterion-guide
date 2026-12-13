@@ -1037,6 +1037,48 @@ def theme_films(catalog: pd.DataFrame, month: int) -> pd.DataFrame:
     return catalog[keep]
 
 
+# "More like this" on a film's page: the films whose TMDB overview is closest in the index, with a lift for shared
+# TMDB keywords and genres. The overview, not the Wikipedia plot: a plot summary is full of names and places, so
+# Akira came out next to Zatoichi. Keywords ("heist", "dystopia") say what a film is about without naming anyone.
+# All of it is stored already, so a page asks no model.
+SIMILAR_KEYWORD_WEIGHT = 0.6      # times the share of keywords two films have in common (0 to 1)
+SIMILAR_GENRE_WEIGHT = 0.15       # times the share of genres in common: a tiebreak more than a signal
+
+
+def similarity_index(catalog: pd.DataFrame, collection) -> dict:
+    """What similar_films compares, for every film in the catalog: the embedding of its TMDB overview chunk from
+    the index (unit length), its keywords, its genres and its TMDB page (titles that share one are parts of a series)."""
+    rows = collection.get(where={"section_type": "tmdb_overview"}, include=["metadatas", "embeddings"])
+    by_film: dict[str, list] = {}
+    for metadata, embedding in zip(rows["metadatas"], rows["embeddings"]):
+        if metadata.get("film_id"):
+            by_film.setdefault(film_key(metadata["title"], metadata.get("year")), []).append(embedding)
+    vectors = np.zeros((len(catalog), len(rows["embeddings"][0])))
+    for i, key in enumerate(catalog.index):
+        if key in by_film:
+            mean = np.mean(by_film[key], axis=0)
+            vectors[i] = mean / np.linalg.norm(mean)
+    return {"keys": list(catalog.index), "vectors": vectors,
+            "keywords": [set(values) - PICK_IGNORED for values in catalog["keywords"]],
+            "genres": [set(values) for values in catalog["genres"]],
+            "tmdb_url": catalog["tmdb_url"].tolist()}
+
+
+def similar_films(index: dict, key: str, n: int = 5) -> list[str]:
+    """The keys of the n films most like this one (see similarity_index), closest first."""
+    if key not in index["keys"]:
+        return []
+    i = index["keys"].index(key)
+    share = lambda mine, all_sets: np.array([len(mine & other) / len(mine | other) if mine | other else 0.0
+                                             for other in all_sets])
+    score = (index["vectors"] @ index["vectors"][i] + SIMILAR_KEYWORD_WEIGHT * share(index["keywords"][i], index["keywords"])
+             + SIMILAR_GENRE_WEIGHT * share(index["genres"][i], index["genres"]))
+    score[i] = -np.inf
+    if isinstance(index["tmdb_url"][i], str):        # the other parts of a series share its overview: not a match
+        score[[j for j, url in enumerate(index["tmdb_url"]) if url == index["tmdb_url"][i]]] = -np.inf
+    return [index["keys"][j] for j in np.argsort(-score)[:n] if np.isfinite(score[j])]
+
+
 def reasons_by_film(reply: dict, catalog: pd.DataFrame) -> dict[str, str]:
     """{film_key: why it is a good pick} for each pick in an answer, in the answer's order; the reason is empty
     when the answer gives none. A pick is matched to the retrieved chunk of the same title first, so that two
