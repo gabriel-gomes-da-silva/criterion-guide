@@ -97,6 +97,8 @@ p.tagline { font-size: 22px !important; line-height: 1.3; color: rgba(255, 255, 
 [class*="st-key-unwatch_"] button p { font-size: 0.85rem !important; color: rgba(255, 255, 255, 0.6); }
 html[data-cg-theme="light"] [class*="st-key-unwatch_"] button p { color: rgba(20, 24, 28, 0.65); }
 [class*="st-key-unwatch_"] button:hover p, [class*="st-key-unwatch_"] button:hover span { color: #b4841e !important; }
+/* Watchlist page: room above the grid, so a card lifted on hover clears the film count. */
+.st-key-watchlist_films { margin-top: 1rem; }
 /* Film page: once the film is in the watchlist, its button turns gold. */
 .st-key-watch_saved button { border-color: #b4841e; color: #b4841e; }
 .st-key-watch_saved button p, .st-key-watch_saved button span { color: #b4841e; }
@@ -424,7 +426,8 @@ def watchlist_page() -> None:
         st.page_link(CATALOG_PAGE, label="Browse the catalog", icon=":material/grid_view:")
         return
     eyebrow(f"{len(saved):,} film{'s' if len(saved) != 1 else ''}")
-    film_grid(catalog().loc[saved], removable=True)
+    with st.container(key="watchlist_films"):
+        film_grid(catalog().loc[saved], removable=True)
 
 
 # ------------------------------------------------------------------ the guide (chatbot)
