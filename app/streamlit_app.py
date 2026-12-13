@@ -513,9 +513,11 @@ def film_grid(rows: pd.DataFrame) -> None:
 def catalog_page() -> None:
     films = catalog()
     st.title("CATALOG")
-    st.markdown('<p class="tagline">Browse the whole Collection. Narrow it by country, decade or genre: choose as many '
-                "as you like in each, and a film shows when it matches one of them in every filter you set. "
-                "In list view, the letters on the right show only the titles that start with one.</p>",
+    st.markdown('<p class="tagline">Browse the whole Collection. Narrow it by country, decade or genre.' \
+    # ': choose as many .'
+                # "as you like in each, and a film shows when it matches one of them in every filter you set. "
+                # "In list view, the letters on the right show only the titles that start with one.</p>"
+                ,
                 unsafe_allow_html=True)
     shown = filtered_films(films)
 
@@ -611,6 +613,8 @@ def random_page() -> None:
     A film is not drawn twice in a visit until every film in the selection has been."""
     films = catalog()
     st.title("RANDOM PICK")
+    st.markdown('<p class="tagline">Draw a film at random from the Collection, or narrow the draw by country, '
+                "decade or genre.</p>", unsafe_allow_html=True)
     pool = filtered_films(films, "random_")
     if pool.empty:
         st.markdown('<p class="notice">No film matches these filters.</p>', unsafe_allow_html=True)
@@ -663,7 +667,9 @@ def picks_page() -> None:
 def search_page() -> None:
     films = catalog()
     st.title("SEARCH")
-    query = st.text_input("Search by title or director...", placeholder="e.g. Kurosawa, or The Seventh Seal")
+    st.markdown('<p class="tagline">Find a film by its title, its original title or its director.</p>',
+                unsafe_allow_html=True)
+    query = st.text_input("Search", placeholder="e.g. Kurosawa, or The Seventh Seal", label_visibility="collapsed")
     if not query.strip():
         return
     found = search_films(films, query)
