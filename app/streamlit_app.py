@@ -390,7 +390,8 @@ def ask(question: str, history: list[dict]) -> dict:
 
 def guide_page() -> None:
     st.markdown(f'<h1 class="brand">{PRODUCT}</h1>', unsafe_allow_html=True)
-    st.markdown('<p class="tagline">Ask for a film from the Criterion Collection: a mood, a decade, a country, a director.<br>'
+    st.markdown('<p class="tagline">Ask for a film from the Criterion Collection by mood, plot or vibe. '
+                "Or get recommendations by decade, country, genre or director.<br>"
                 "Every answer comes from Wikipedia and TMDB, with its sources, and it says when it doesn't know.</p>",
                 unsafe_allow_html=True)
     load_core()
@@ -512,6 +513,10 @@ def film_grid(rows: pd.DataFrame) -> None:
 def catalog_page() -> None:
     films = catalog()
     st.title("CATALOG")
+    st.markdown('<p class="tagline">Browse the whole Collection. Narrow it by country, decade or genre: choose as many '
+                "as you like in each, and a film shows when it matches one of them in every filter you set. "
+                "In list view, the letters on the right show only the titles that start with one.</p>",
+                unsafe_allow_html=True)
     shown = filtered_films(films)
 
     count_col, view_col = st.columns([3, 1])
@@ -684,7 +689,8 @@ with st.sidebar:
     st.write("Follow-up questions build on the conversation, which lasts until you start a new one or close the page.")
     st.write("Dark or light mode: it follows your system setting, or choose in the menu (⋮) at the top right.")
     st.write("It has a knowledge base up to December 2026 and no live information. "
-             "How well a pick fits a mood is subjective and measured on TMDB keywords and Wikipedia plot descriptions.")
+             "How well a pick fits a mood, a plot or a vibe is subjective: it is matched on TMDB keywords and "
+             "Wikipedia plot descriptions, so take a pick as a starting point, not a verdict.")
     st.caption(f" Developed by Gabriel Gomes da Silva, 2026. \n Wikipedia text: CC BY-SA 4.0. {TMDB_NOTICE}")
 
 page = st.navigation([GUIDE_PAGE, CATALOG_PAGE, PICKS_PAGE, SEARCH_PAGE, RANDOM_PAGE, FILM_PAGE], position="top")
