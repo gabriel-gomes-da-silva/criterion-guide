@@ -841,10 +841,10 @@ with st.sidebar:
              "Wikipedia plot descriptions, so take a pick as a starting point, not a verdict.")
     st.caption(f" Developed by Gabriel Gomes da Silva, 2026. \n Wikipedia text: CC BY-SA 4.0. {TMDB_NOTICE}")
 
-page = st.navigation([GUIDE_PAGE, CATALOG_PAGE, PICKS_PAGE, SEARCH_PAGE, RANDOM_PAGE, WATCHLIST_PAGE, FILM_PAGE],
+page = st.navigation([GUIDE_PAGE, CATALOG_PAGE, SEARCH_PAGE, PICKS_PAGE, RANDOM_PAGE, WATCHLIST_PAGE, FILM_PAGE],
                      position="top")
 with st.container(horizontal=True, gap="small", key="phone_nav"):     # on a phone the top bar is hidden, so these stand in
-    for nav_page in (GUIDE_PAGE, CATALOG_PAGE, PICKS_PAGE, SEARCH_PAGE, RANDOM_PAGE, WATCHLIST_PAGE):
+    for nav_page in (GUIDE_PAGE, CATALOG_PAGE, SEARCH_PAGE, PICKS_PAGE, RANDOM_PAGE, WATCHLIST_PAGE):
         st.page_link(nav_page, label="Picks" if nav_page is PICKS_PAGE else None, width="content")    # short, so six fit
 page.run()
 save_watchlist()
