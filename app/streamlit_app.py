@@ -489,6 +489,8 @@ def film_details(film: pd.Series) -> None:
         links = [f"[{name}]({film.get(column)})" for name, column in FILM_LINKS if isinstance(film.get(column), str)]
         if links:
             st.markdown(" · ".join(links))
+        if film["laserdisc_only"] and not isinstance(film["criterion_url"], str):    # criterion.com has no page for these
+            st.caption("No Criterion page: released only on laserdisc, now out of print.")
 
 
 # ------------------------------------------------------------------ the catalog
