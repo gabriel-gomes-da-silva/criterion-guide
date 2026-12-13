@@ -1074,6 +1074,10 @@ def theme_films(catalog: pd.DataFrame, month: int) -> pd.DataFrame:
 # All of it is stored already, so a page asks no model.
 SIMILAR_KEYWORD_WEIGHT = 0.6      # times the share of keywords two films have in common (0 to 1)
 SIMILAR_GENRE_WEIGHT = 0.15       # times the share of genres in common: a tiebreak more than a signal
+SIMILAR_MIN_SCORE = 0.44          # a match below this is shown only to make up SIMILAR_MIN_SHOWN. KPop Demon Hunters'
+                                  # 4th and 5th (The Doom Generation, 0.42) fall below; The Seventh Seal's 5th
+                                  # (Winter Light, 0.45) does not. 89% of films keep all five, 9% show three.
+SIMILAR_MIN_SHOWN = 3
 
 
 def similarity_index(catalog: pd.DataFrame, collection) -> dict:
@@ -1096,7 +1100,8 @@ def similarity_index(catalog: pd.DataFrame, collection) -> dict:
 
 
 def similar_films(index: dict, key: str, n: int = 5) -> list[str]:
-    """The keys of the n films most like this one (see similarity_index), closest first."""
+    """The keys of the films most like this one (see similarity_index), closest first: up to n of them, fewer when
+    the rest score below SIMILAR_MIN_SCORE, but at least SIMILAR_MIN_SHOWN."""
     if key not in index["keys"]:
         return []
     i = index["keys"].index(key)
@@ -1107,7 +1112,8 @@ def similar_films(index: dict, key: str, n: int = 5) -> list[str]:
     score[i] = -np.inf
     if isinstance(index["tmdb_url"][i], str):        # the other parts of a series share its overview: not a match
         score[[j for j, url in enumerate(index["tmdb_url"]) if url == index["tmdb_url"][i]]] = -np.inf
-    return [index["keys"][j] for j in np.argsort(-score)[:n] if np.isfinite(score[j])]
+    best = [j for j in np.argsort(-score)[:n] if np.isfinite(score[j])]
+    return [index["keys"][j] for rank, j in enumerate(best) if rank < SIMILAR_MIN_SHOWN or score[j] >= SIMILAR_MIN_SCORE]
 
 
 def reasons_by_film(reply: dict, catalog: pd.DataFrame) -> dict[str, str]:
