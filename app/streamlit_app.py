@@ -121,6 +121,10 @@ html[data-cg-theme="light"] .st-key-phone_nav [data-testid="stPageLink"] a { bor
 html[data-cg-theme="light"] .st-key-az .stButton button:hover p { color: #8a6410; }
 /* Editor's Picks: the theme selector takes 30% of the width on a wide screen (all of it on a phone, below). */
 .st-key-picks_month { max-width: 30%; min-width: 18rem; }
+/* Guide: this month's Editor's Picks theme, a gold line under the tagline, flush with it. */
+.st-key-month_pick [data-testid="stPageLink"] a { padding-left: 0; background: transparent !important; }
+.st-key-month_pick [data-testid="stPageLink"] p { color: #b4841e; }
+html[data-cg-theme="light"] .st-key-month_pick [data-testid="stPageLink"] p { color: #8a6410; }
 /* Random pick: room between the dice button and the film it draws. */
 .st-key-roll { margin-bottom: 2.5rem; }
 /* Film page: the title starts at the top of its column, level with the top of the poster. */
@@ -403,6 +407,8 @@ def guide_page() -> None:
                 unsafe_allow_html=True)
     load_core()
     messages = st.session_state.setdefault("messages", [])
+    if not messages and (theme := PICK_THEMES.get(datetime.date.today().month)):    # points to Editor's Picks
+        st.container(key="month_pick").page_link(PICKS_PAGE, label=f"This month: {theme['title']} →")
 
     question = st.chat_input("What would you like to watch?", disabled=st.session_state.get("asked", 0) >= SESSION_LIMIT)
     examples = st.empty()
