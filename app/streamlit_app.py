@@ -49,7 +49,7 @@ button, button p { font-family: 'ITC Franklin Gothic LT Condensed', 'Archivo Nar
 /* Page titles (CATALOG, SEARCH...) in Bebas Neue, a free all-caps display face; not the app's name (Extenda, below)
    nor a film's title on its page. */
 [data-testid="stHeadingWithActionElements"] h1:not(.brand):not(.st-key-film *) { font-family: 'Bebas Neue', sans-serif !important;
-  font-weight: normal !important; letter-spacing: 0.02em;
+  font-weight: normal !important; letter-spacing: 0;
   font-size: min(4.125rem, 14vw) !important; }   /* 1.5 times Streamlit's 2.75rem; smaller on a phone so it fits */
 h1.brand { font-family: 'Extenda 30 Deca', 'Big Shoulders Display', sans-serif !important; font-weight: normal !important; font-size: min(12.5rem, 22vw) !important;
          line-height: 1; letter-spacing: -0.005em; text-transform: uppercase; color: #ffffff; margin: 0 0 0.5rem; }
