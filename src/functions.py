@@ -986,6 +986,37 @@ def search_films(catalog: pd.DataFrame, query: str) -> pd.DataFrame:
     return catalog[catalog["search_text"].map(lambda text: all(word in text for word in words))]
 
 
+FUZZY_CUTOFF = 0.75     # difflib's similarity (0 to 1) a misspelled word needs: "kurosowa" is 0.88 from "kurosawa",
+                        # "seel" 0.75 from "seal"
+FUZZY_SHORT_CUTOFF = 0.85   # for a 3-letter word: a letter missing or extra ("mod", "mood"), never a different
+                            # letter, which makes another word ("kid", "kim"); shorter words must be spelled right
+
+
+def fuzzy_search_films(catalog: pd.DataFrame, query: str) -> pd.DataFrame:
+    """search_films for a query with typos: each query word may also be a word of the title, original title or
+    director spelled a little differently. Closest spellings first. For when search_films finds nothing."""
+    from difflib import SequenceMatcher, get_close_matches
+    words = norm(query).split()
+    if not words:
+        return catalog.iloc[0:0]
+    vocabulary = sorted({word for text in catalog["search_text"] for word in text.split()})
+    cutoff = lambda word: FUZZY_CUTOFF if len(word) > 3 else FUZZY_SHORT_CUTOFF if len(word) == 3 else 1.0
+    close = {word: {match: SequenceMatcher(None, word, match).ratio()
+                    for match in get_close_matches(word, vocabulary, n=20, cutoff=cutoff(word))} for word in words}
+
+    def score(text: str) -> float:      # how close the film's best spelling of each query word is, summed; 0 if one is missing
+        own, total = set(text.split()), 0.0
+        for word in words:
+            best = 1.0 if word in text else max((ratio for match, ratio in close[word].items() if match in own), default=0)
+            if not best:
+                return 0.0
+            total += best
+        return total
+
+    scores = catalog["search_text"].map(score)
+    return catalog.assign(_score=scores)[scores > 0].sort_values("_score", ascending=False, kind="stable").drop(columns="_score")
+
+
 def filter_catalog(catalog: pd.DataFrame, countries: list[str] = (), decades: list[int] = (),
                    genres: list[str] = ()) -> pd.DataFrame:
     """Films whose main country is one of the chosen countries, and that match any chosen decade and any chosen genre.

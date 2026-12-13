@@ -713,7 +713,12 @@ def search_page() -> None:
     if not query.strip():
         return
     found = search_films(films, query)
-    eyebrow(f"{len(found):,} films found" + (", showing the first 100" if len(found) > 100 else ""))
+    close = found.empty                     # nothing spelled that way: try close spellings ("Kurosowa")
+    if close:
+        found = fuzzy_search_films(films, query)
+    count = f"{len(found):,} film{'s' if len(found) != 1 else ''}"
+    eyebrow((f"No exact match. {count} with a similar spelling" if close and len(found) else f"{count} found")
+            + (", showing the first 100" if len(found) > 100 else ""))
     for key, film in found.head(100).iterrows():
         director = film["director"] if isinstance(film["director"], str) else ""
         film_link(key, f"{film['title']} ({year_text(film['year'])}) · {director}".rstrip(" ·"))
