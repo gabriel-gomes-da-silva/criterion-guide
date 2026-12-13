@@ -702,7 +702,7 @@ def version_summary(scored: pd.DataFrame, eval_set: pd.DataFrame) -> pd.Series:
 # republished, and licensed fonts, which must not be redistributed, so the dataset stays private and the
 # deployed app reads it with a token from its secrets.
 APP_FONTS = ["app/static/fonts/*.ttf", "app/static/fonts/*.otf"]
-APP_FILES = ["models/chroma/**", "models/config.json",
+APP_FILES = ["models/chroma/**", "models/config.json", "data/processed/criterion_films.csv",
              "data/processed/criterion_films_enriched.csv", "data/processed/chunks_excluded.csv",
              "data/raw/wikipedia/articles_manifest.csv", *APP_FONTS]
 
@@ -930,9 +930,14 @@ MAIN_COUNTRY_FIXES = {
 
 
 def _list_countries() -> dict:
-    """{film key: the country the Wikipedia list gives}, with the list's titles and years corrected as in load_tables."""
+    """{film key: the country the Wikipedia list gives}, with the list's titles and years corrected as in load_tables.
+    Empty if the list's table is missing (a server that has not downloaded it yet): the main country then falls
+    back to MAIN_COUNTRY_FIXES and TMDB's first country, and the app still runs."""
     from first_look import COUNTRY_CORRECTIONS, FILM_CORRECTIONS, TITLE_CORRECTIONS
-    listed = pd.read_csv(ROOT / "data" / "processed" / "criterion_films.csv")
+    path = ROOT / "data" / "processed" / "criterion_films.csv"
+    if not path.exists():
+        return {}
+    listed = pd.read_csv(path)
     for (title, year), fixes in FILM_CORRECTIONS.items():
         if "year" in fixes:
             listed.loc[listed["title"].eq(title) & listed["year"].eq(year), "year"] = fixes["year"]
