@@ -475,8 +475,10 @@ def film_details(film: pd.Series) -> None:
         director = film["director"] if isinstance(film["director"], str) else "Director unknown"
         eyebrow(f"{director} · {year_text(film['year'])}")
         st.write(film["overview"] if isinstance(film["overview"], str) else "No overview available.")
+        others = [name for name in film["countries"] if name != film["main_country"]]
+        country = film["main_country"] + (f" (co-produced with {', '.join(others)})" if others else "")
         facts = [f"{int(film['runtime'])} min" if pd.notna(film["runtime"]) else None,
-                 ", ".join(film["countries"]) or None, ", ".join(film["genres"]) or None]
+                 country if isinstance(film["main_country"], str) else None, ", ".join(film["genres"]) or None]
         st.caption(" · ".join(fact for fact in facts if fact))
         film = film.copy()
         is_tv = "themoviedb.org/tv/" in str(film.get("tmdb_url"))    # TMDB files series under /tv/
@@ -508,7 +510,7 @@ def filtered_films(films: pd.DataFrame, prefix: str = "") -> pd.DataFrame:
     country_col, decade_col, genre_col = st.container(key=f"filters{prefix}").columns(3)
     countries = country_col.multiselect("Country", key=f"filter_{prefix}country", placeholder="All",
                                         format_func=lambda name: COUNTRY_LABELS.get(name, name),
-                                        options=sorted({c for values in films["countries"] for c in values},
+                                        options=sorted(set(films["main_country"].dropna()),
                                                        key=lambda name: COUNTRY_LABELS.get(name, name)))
     decades = decade_col.multiselect("Decade", key=f"filter_{prefix}decade", placeholder="All", format_func=decade_label,
                                      options=sorted(films["decade"].dropna().astype(int).unique()))

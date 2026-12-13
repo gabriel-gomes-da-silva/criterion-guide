@@ -787,6 +787,162 @@ CRITERION_FILM_LINKS = {key: _CRITERION.format(film_id) for key, film_id in {
 }.items()}
 
 
+# IMDb, Letterboxd and Metacritic pages for films the download leaves without: the TV series (those links are
+# built from a TMDB movie record, which a series has none of), from Wikidata and checked on Letterboxd, and
+# Metacritic pages found by title with the director confirmed. key -> (IMDb ID, Letterboxd slug, Metacritic path);
+# None where there is no page. They fill only a missing link.
+EXTERNAL_LINKS = {
+    "berlin-alexanderplatz-1980": ("tt0080196", "berlin-alexanderplatz", None),
+    "dekalog-1988": ("tt0092337", "dekalog", None),
+    "scenes-from-a-marriage-1973": ("tt0070644", "scenes-from-a-marriage-1973-1", None),     # the series, not the film cut
+    "eight-hours-don-t-make-a-day-1972": ("tt0068028", "eight-hours-dont-make-a-day", None),
+    "world-on-a-wire-1973": ("tt0070904", "world-on-a-wire-1973", "movie/world-on-a-wire-1973"),
+    "age-of-the-medici-1973": ("tt0069684", "the-age-of-the-medici", None),
+    "cartesius-1974": ("tt0161382", "cartesius", None),
+    "phantom-india-1969": ("tt0063914", "phantom-india", None),
+    "tanner-88-1988": ("tt0094562", "tanner-88", None),
+    "fishing-with-john-1992": ("tt0139776", "fishing-with-john", None),
+    "personal-journey-with-martin-scorsese-through-american-movies-1995":
+        ("tt0112120", "a-personal-journey-with-martin-scorsese-through-american-movies", None),
+    "underground-railroad-2021": ("tt6704972", "the-underground-railroad-2021", "tv/the-underground-railroad"),
+    "mangrove-2020": ("tt10551100", "mangrove-2020", "movie/small-axe-mangrove"),
+    "lovers-rock-2020": ("tt10551102", "lovers-rock-2020", "movie/small-axe-lovers-rock"),
+    "red-white-and-blue-2020": ("tt10551108", "red-white-and-blue-2020", "movie/small-axe-red-white-and-blue"),
+    "alex-wheatle-2020": ("tt10551104", "alex-wheatle", "movie/small-axe-alex-wheatle"),
+    "education-2020": ("tt10551106", "education-2020", "movie/small-axe-education"),
+}
+METACRITIC_LINKS = {    # key -> Metacritic path, for films (not series) found by title with the director confirmed
+    "39-steps-1935": "movie/the-39-steps", "american-dream-1990": "movie/american-dream-1990",
+    "angel-at-my-table-1990": "movie/an-angel-at-my-table", "asphalt-jungle-1950": "movie/the-asphalt-jungle",
+    "babette-s-feast-1987": "movie/babettes-feast", "bamboozled-2000": "movie/bamboozled",
+    "benny-s-video-1992": "movie/bennys-video-1992", "betty-blue-1986": "movie/betty-blue",
+    "bitter-tears-of-petra-von-kant-1972": "movie/the-bitter-tears-of-petra-von-kant",
+    "black-god-white-devil-1964": "movie/black-god-white-devil", "black-narcissus-1947": "movie/black-narcissus",
+    "blackmail-1929": "movie/blackmail", "blast-of-silence-1961": "movie/blast-of-silence",
+    "blood-of-a-poet-1930": "movie/the-blood-of-a-poet", "born-in-flames-1983": "movie/born-in-flames",
+    "buck-and-the-preacher-1972": "movie/buck-and-the-preacher", "burden-of-dreams-1982": "movie/burden-of-dreams",
+    "burmese-harp-1956": "movie/the-burmese-harp", "cairo-station-1958": "movie/cairo-station",
+    "canterbury-tale-1944": "movie/a-canterbury-tale", "chan-is-missing-1982": "movie/chan-is-missing",
+    "che-part-two-2008": "movie/che", "choose-me-1984": "movie/choose-me", "chop-shop-2007": "movie/chop-shop",
+    "cold-water-1994": "movie/cold-water-1994", "comfort-of-strangers-1990": "movie/the-comfort-of-strangers",
+    "compensation-1999": "movie/compensation", "cooley-high-1975": "movie/cooley-high",
+    "coup-de-torchon-1981": "movie/coup-de-torchon", "cul-de-sac-1966": "movie/cul-de-sac",
+    "damage-1992": "movie/damage", "darling-1965": "movie/darling-1965",
+    "defending-your-life-1991": "movie/defending-your-life", "delta-1996": "movie/the-delta",
+    "dick-johnson-is-dead-2020": "movie/dick-johnson-is-dead", "dogfight-1991": "movie/dogfight",
+    "don-t-look-back-1967": "movie/bob-dylan-dont-look-back", "eating-raoul-1982": "movie/eating-raoul",
+    "el-1953": "movie/el", "element-of-crime-1984": "movie/the-element-of-crime",
+    "entertainer-1960": "movie/the-entertainer", "europa-1991": "movie/europa",
+    "eyimofe-this-is-my-desire-2020": "movie/eyimofe-this-is-my-desire", "faces-1968": "movie/faces",
+    "faya-dayi-2021": "movie/faya-dayi", "for-all-mankind-1989": "movie/for-all-mankind",
+    "forbidden-games-1952": "movie/forbidden-games", "freaks-1932": "movie/freaks-1932",
+    "gimme-shelter-1970": "movie/gimme-shelter-1970", "gray-s-anatomy-1997": "movie/grays-anatomy",
+    "grey-gardens-1975": "movie/grey-gardens", "harold-and-maude-1971": "movie/harold-and-maude",
+    "hearts-and-minds-1974": "movie/hearts-and-minds-re-release", "hit-1984": "movie/the-hit",
+    "hollywood-shuffle-1987": "movie/hollywood-shuffle", "homicide-1991": "movie/homicide",
+    "honeymoon-killers-1969": "movie/the-honeymoon-killers", "house-party-1990": "movie/house-party",
+    "how-to-get-ahead-in-advertising-1989": "movie/how-to-get-ahead-in-advertising",
+    "i-wanna-hold-your-hand-1978": "movie/i-wanna-hold-your-hand", "intervista-1987": "movie/intervista",
+    "jean-de-florette-1986": "movie/jean-de-florette", "jubilee-1978": "movie/jubilee",
+    "king-kong-vs-godzilla-1963": "movie/king-kong-vs-godzilla", "king-lear-1987": "movie/king-lear-1987",
+    "knife-in-the-water-1962": "movie/knife-in-the-water", "koyaanisqatsi-1983": "movie/koyaanisqatsi",
+    "kwaidan-1965": "movie/kwaidan", "la-cage-aux-folles-1978": "movie/la-cage-aux-folles",
+    "la-ronde-1950": "movie/la-ronde", "last-hurrah-for-chivalry-1979": "movie/last-hurrah-for-chivalry",
+    "le-grand-amour-1969": "movie/el-grand-amour-1969", "le-samourai-1967": "movie/le-samourai",
+    "life-and-death-of-colonel-blimp-1943": "movie/the-life-and-death-of-colonel-blimp-1945",
+    "lost-in-america-1985": "movie/lost-in-america", "love-affair-1939": "movie/love-affair-1939",
+    "love-jones-1997": "movie/love-jones", "mahjong-1996": "movie/mahjong", "major-barbara-1941": "movie/major-barbara",
+    "mala-noche-1985": "movie/mala-noche", "manon-of-the-spring-1986": "movie/manon-of-the-spring",
+    "marty-1953": "movie/marty", "medium-cool-1969": "movie/medium-cool",
+    "miracle-in-milan-1951": "movie/miracle-in-milan", "missing-1982": "movie/missing",
+    "mississippi-masala-1991": "movie/mississippi-masala",
+    "monsieur-hulot-s-holiday-1953": "movie/monsieur-hulots-holiday", "monterey-pop-1968": "movie/monterey-pop",
+    "mother-and-the-whore-1973": "movie/the-mother-and-the-whore",
+    "my-brilliant-career-1979": "movie/my-brilliant-career", "my-life-as-a-dog-1985": "movie/my-life-as-a-dog",
+    "naked-kiss-1964": "movie/the-naked-kiss", "nostalghia-1983": "movie/nostalghia",
+    "not-a-pretty-picture-1975": "movie/not-a-pretty-picture", "nowhere-1997": "movie/nowhere",
+    "once-were-warriors-1994": "movie/once-were-warriors",
+    "original-cast-album-company-1970": "movie/original-cast-album-company",
+    "paris-is-burning-1990": "movie/paris-is-burning", "picnic-at-hanging-rock-1975": "movie/picnic-at-hanging-rock",
+    "polyester-1981": "movie/polyester", "quai-des-orfevres-1947": "movie/quai-des-orfcvres-re-release",
+    "rolling-thunder-revue-a-bob-dylan-story-by-martin-scorsese-2019": "movie/rolling-thunder-revue-a-bob-dylan-story-by-martin-scorsese",
+    "round-midnight-1986": "movie/round-midnight", "rules-of-the-game-1939": "movie/the-rules-of-the-game",
+    "secret-agent-1936": "movie/secret-agent", "shoeshine-1946": "movie/shoeshine",
+    "shoot-the-piano-player-1960": "movie/shoot-the-piano-player", "shout-1978": "movie/the-shout",
+    "sisters-1973": "movie/sisters-1973", "sling-blade-1996": "movie/sling-blade",
+    "story-of-a-three-day-pass-1967": "movie/the-story-of-a-three-day-pass",
+    "stranger-than-paradise-1984": "movie/stranger-than-paradise",
+    "sweet-sweetback-s-baadasssss-song-1971": "movie/sweet-sweetbacks-baadasssss-song", "sweetie-1989": "movie/sweetie",
+    "swept-away-1975": "movie/swept-away-1975", "take-out-2004": "movie/take-out",
+    "tales-of-hoffmann-1951": "movie/the-tales-of-hoffmann", "tess-1979": "movie/tess",
+    "testament-of-orpheus-1959": "movie/testament-of-orpheus",
+    "thelonious-monk-straight-no-chaser-1988": "movie/thelonious-monk-straight-no-chaser",
+    "they-live-by-night-1948": "movie/they-live-by-night",
+    "thirty-two-short-films-about-glenn-gould-1993": "movie/thirty-two-short-films-about-glenn-gould",
+    "this-is-not-a-burial-it-s-a-resurrection-2019": "movie/this-is-not-a-burial-its-a-resurrection",
+    "through-a-glass-darkly-1961": "movie/through-a-glass-darkly", "time-2020": "movie/time-2020",
+    "tiny-the-life-of-erin-blackwell-2016": "movie/tiny-the-life-of-erin-blackwell",
+    "to-sleep-with-anger-1990": "movie/to-sleep-with-anger", "totally-fed-up-1993": "movie/totally-fed-up",
+    "town-bloody-hall-1979": "movie/town-bloody-hall", "trafic-1971": "movie/trafic",
+    "unbearable-lightness-of-being-1988": "movie/the-unbearable-lightness-of-being",
+    "under-the-volcano-1984": "movie/under-the-volcano",
+    "until-the-end-of-the-world-1991": "movie/until-the-end-of-the-world", "vanishing-1988": "movie/the-vanishing",
+    "vanya-on-42nd-street-1994": "movie/vanya-on-42nd-street", "variety-lights-1950": "movie/variety-lights",
+    "velvet-underground-2021": "movie/the-velvet-underground", "vengeance-is-mine-1979": "movie/vengeance-is-mine-1979",
+    "victim-1961": "movie/victim", "victims-of-sin-1951": "movie/victims-of-sin-1951",
+    "war-room-1993": "movie/the-war-room", "watermelon-man-1970": "movie/watermelon-man",
+    "way-of-the-dragon-1972": "movie/the-way-of-the-dragon",
+    "welcome-ii-the-terrordome-1995": "movie/welcome-ii-the-terrordome",
+    "west-indies-the-fugitive-slaves-of-liberty-1979": "movie/west-indies-the-fugitive-slaves-of-liberty",
+    "working-girls-1986": "movie/working-girls", "young-and-innocent-1937": "movie/young-and-innocent",
+}
+
+
+def _external_link(keys: pd.Series, position: int, url: str) -> pd.Series:
+    """The links EXTERNAL_LINKS gives for these film keys, one of its three kinds."""
+    return keys.map(lambda key: url.format(value) if (value := EXTERNAL_LINKS.get(key, (None,) * 3)[position]) else None)
+
+
+# Each film's main country, for the country filters: the country the Wikipedia list gives it, else the first one
+# TMDB lists. TMDB lists every co-producer (Brazil for Frances Ha), the list one country. The film page shows the
+# others as co-producers, and the guide still searches all of them.
+LIST_COUNTRY_NAMES = {"Angolia": "Angola", "Ivory Coast": "Côte d'Ivoire", "Republic of Macedonia": "North Macedonia",
+                      "West Germany": "Germany"}    # the list's spellings -> TMDB's; TMDB has no West Germany
+MAIN_COUNTRY_FIXES = {
+    # the list gives the setting or the director's country, not the production
+    "certified-copy-2010": "France", "el-norte-1983": "United States of America", "harder-they-come-1972": "Jamaica",
+    "z-1969": "Algeria", "haxan-1922": "Sweden", "vampyr-1932": "Germany", "power-of-the-dog-2021": "New Zealand",
+    "sweetie-1989": "Australia", "flesh-for-frankenstein-1973": "Italy", "taking-of-power-by-louis-xiv-1966": "France",
+    "daytrippers-1996": "United States of America",
+    # British productions the list marks American
+    "lawrence-of-arabia-1962": "United Kingdom", "innocents-1961": "United Kingdom", "sabotage-1936": "United Kingdom",
+    "spy-who-came-in-from-the-cold-1965": "United Kingdom", "night-and-the-city-1950": "United Kingdom",
+    "man-who-fell-to-earth-1976": "United Kingdom", "corridors-of-blood-1959": "United Kingdom",
+    "first-man-into-space-1959": "United Kingdom", "haunted-strangler-1958": "United Kingdom",
+    # Soviet films the list gives today's country: the country names stay historical
+    "brief-encounters-1967": "Soviet Union", "long-farewell-1971": "Soviet Union", "revenge-1989": "Soviet Union",
+    "shadows-of-forgotten-ancestors-1965": "Soviet Union",
+    # no list country, and TMDB's first country is a co-producer
+    "2046-2004": "Hong Kong", "after-the-rehearsal-1984": "Sweden", "saraband-2003": "Sweden",
+    "blaise-pascal-1972": "Italy", "il-bidone-1955": "Italy", "medea-1969": "Italy", "porcile-1969": "Italy",
+    "my-crasy-life-1992": "United States of America", "routine-pleasures-1986": "United States of America",
+}
+
+
+def _list_countries() -> dict:
+    """{film key: the country the Wikipedia list gives}, with the list's titles and years corrected as in load_tables."""
+    from first_look import COUNTRY_CORRECTIONS, FILM_CORRECTIONS, TITLE_CORRECTIONS
+    listed = pd.read_csv(ROOT / "data" / "processed" / "criterion_films.csv")
+    for (title, year), fixes in FILM_CORRECTIONS.items():
+        if "year" in fixes:
+            listed.loc[listed["title"].eq(title) & listed["year"].eq(year), "year"] = fixes["year"]
+    listed["title"] = listed["title"].replace(TITLE_CORRECTIONS)
+    listed = listed[listed["country"].notna()]
+    names = listed["country"].map(lambda name: COUNTRY_CORRECTIONS.get(LIST_COUNTRY_NAMES.get(name, name),
+                                                                     LIST_COUNTRY_NAMES.get(name, name)))
+    return dict(zip((film_key(t, y) for t, y in zip(listed["title"], listed["year"])), names))
+
+
 def load_catalog() -> pd.DataFrame:
     """One row per film for the app's pages, indexed by film_key: the same cleaned table the chunks were built
     from, so low-confidence TMDB matches have no overview or poster. Sorted by title, ignoring A, An and The."""
@@ -804,7 +960,15 @@ def load_catalog() -> pd.DataFrame:
     for column in ("genres", "countries"):
         df[column] = df[column].map(lambda value: list(value) if isinstance(value, (list, np.ndarray)) else [])
     df["decade"] = (df["year"] // 10 * 10).astype("Int64")
+    listed = _list_countries()
+    df["main_country"] = [MAIN_COUNTRY_FIXES.get(key) or listed.get(key) or (countries[0] if countries else None)
+                          for key, countries in zip((film_key(t, y) for t, y in zip(df["title"], df["year"])), df["countries"])]
     df["key"] = [film_key(title, year) for title, year in zip(df["title"], df["year"])]
+    df["imdb_url"] = df["imdb_url"].fillna(_external_link(df["key"], 0, "https://www.imdb.com/title/{}/"))
+    df["letterboxd_url"] = df["letterboxd_url"].fillna(_external_link(df["key"], 1, "https://letterboxd.com/film/{}/"))
+    metacritic = _external_link(df["key"], 2, "https://www.metacritic.com/{}").fillna(
+        df["key"].map(METACRITIC_LINKS).map("https://www.metacritic.com/{}".format, na_action="ignore"))
+    df["metacritic_url"] = df["metacritic_url"].fillna(metacritic)
     first_set = df["sets"].map(lambda value: value.split(" | ")[0] if isinstance(value, str) else None)
     df["criterion_url"] = (df["criterion_url"].fillna(df["key"].map(CRITERION_FILM_LINKS))
                            .fillna(first_set.map(CRITERION_SET_LINKS)))
@@ -824,10 +988,11 @@ def search_films(catalog: pd.DataFrame, query: str) -> pd.DataFrame:
 
 def filter_catalog(catalog: pd.DataFrame, countries: list[str] = (), decades: list[int] = (),
                    genres: list[str] = ()) -> pd.DataFrame:
-    """Films that match any chosen country, any chosen decade and any chosen genre. An empty choice keeps everything."""
+    """Films whose main country is one of the chosen countries, and that match any chosen decade and any chosen genre.
+    An empty choice keeps everything."""
     keep = pd.Series(True, index=catalog.index)
-    if countries:
-        keep &= catalog["countries"].map(lambda values: bool(set(values) & set(countries)))
+    if countries:                              # each film's main country (see MAIN_COUNTRY_FIXES)
+        keep &= catalog["main_country"].isin(countries)
     if decades:
         keep &= catalog["decade"].isin(decades)
     if genres:
