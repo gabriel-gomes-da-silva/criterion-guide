@@ -135,6 +135,8 @@ html[data-cg-theme="light"] .st-key-phone_nav [data-testid="stPageLink"] a { bor
 html[data-cg-theme="light"] .st-key-az .stButton button:hover p { color: #8a6410; }
 /* Editor's Picks: the theme selector takes 30% of the width on a wide screen (all of it on a phone, below). */
 .st-key-picks_month { max-width: 30%; min-width: 18rem; }
+/* Editor's Picks: the paragraph that introduces a theme, at a comfortable reading width. */
+p.theme-intro { max-width: 46rem; line-height: 1.6; margin-bottom: 1.5rem; }
 /* Guide: this month's Editor's Picks theme, a gold line under the tagline, flush with it. */
 .st-key-month_pick [data-testid="stPageLink"] a { padding-left: 0; background: transparent !important; }
 .st-key-month_pick [data-testid="stPageLink"] p { color: #b4841e; }
@@ -770,6 +772,9 @@ def random_page() -> None:
 
 # ------------------------------------------------------------------ editor's picks
 
+SHOW_THEME_INTROS = False   # True shows each theme's introductory paragraph (PICK_THEMES "intro") under its blurb
+
+
 def picks_page() -> None:
     """A monthly theme (see PICK_THEMES; some months have none yet), opening on this month's or the next one's,
     with the films it picks as a grid."""
@@ -787,6 +792,8 @@ def picks_page() -> None:
     picks = theme_films(films, month)
     st.header(theme["title"])
     st.markdown(f'<p class="tagline">{html.escape(theme["blurb"])}</p>', unsafe_allow_html=True)
+    if SHOW_THEME_INTROS and theme.get("intro"):
+        st.markdown(f'<p class="theme-intro">{html.escape(theme["intro"])}</p>', unsafe_allow_html=True)
     eyebrow(f"{len(picks):,} films")
     film_grid(picks)
 

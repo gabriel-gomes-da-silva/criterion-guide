@@ -1042,10 +1042,28 @@ PICK_THEMES = {
          "add": ["rififi-1955", "bob-le-flambeur-1956", "drunken-angel-1948"],
          # tagged noir on TMDB, but thrillers, horror, melodrama or comedy instead
          "drop": ["casablanca-1942", "rebecca-1940", "cat-people-1942", "seventh-victim-1943",
-                  "green-for-danger-1946", "monsieur-verdoux-1947", "chains-1949"]},
+                  "green-for-danger-1946", "monsieur-verdoux-1947", "chains-1949"],
+         "intro": "French critics gave film noir its name in 1946, when a backlog of American thrillers reached "
+                  "Paris after the war and looked darker than anything Hollywood had sent before. This selection "
+                  "starts there, with Double Indemnity, The Killers and Detour, many of them made by émigrés like "
+                  "Fritz Lang, Billy Wilder and Robert Siodmak, and follows the style as it spread. The blacklist "
+                  "pushed Jules Dassin from The Naked City to London for Night and the City and to Paris for "
+                  "Rififi, where Melville and Becker were shaping a French crime film of their own. Carol Reed "
+                  "found noir in postwar Vienna and Belfast, Kurosawa in the black markets of occupied Tokyo. "
+                  "By the late 1950s the mood had soured further, into the atomic paranoia of Kiss Me Deadly "
+                  "and the cynicism of Sweet Smell of Success."},
     12: {"title": "Christmas at the Movies", "blurb": "Films set at Christmas, or around it.",
          "keywords": r"christmas|christmastime|santa claus", "overview": r"\bchristmas\b",
-         "add": ["metropolitan-1990", "brazil-1985"]},
+         "add": ["metropolitan-1990", "brazil-1985"],
+         "intro": "Christmas in the Collection is rarely just cozy. There is the warmth of It's a Wonderful "
+                  "Life and The Shop Around the Corner, and the great family feasts that open Fanny and Alexander "
+                  "and gather the quarrelling clan of A Christmas Tale. Éric Rohmer sets a debate about faith and "
+                  "chance on Christmas Eve in My Night at Maud's, and Metropolitan follows Manhattan debutantes "
+                  "through their winter break. Elsewhere the season turns strange or cold: a hitman stalks New "
+                  "York in Blast of Silence, a dystopia keeps up its decorations in Brazil, Dawn Davenport throws "
+                  "a tantrum over cha-cha heels in Female Trouble, and Eyes Wide Shut wanders through a city lit "
+                  "for the holidays. Many of these films use the season to show what is missing as much as what "
+                  "is there."},
 }
 PICK_IGNORED = {"based on play or musical"}
 
