@@ -91,6 +91,18 @@ p.tagline { font-size: 22px !important; line-height: 1.3; color: rgba(255, 255, 
 [class*="st-key-card_"] [data-testid="stPageLink"] p { line-height: 1; }      /* half the default spacing between lines */
 [class*="st-key-card_"] [data-testid="stPageLink"] a { background: transparent !important; }   /* the card lifts instead */
 [class*="st-key-card_"] [data-testid="stElementToolbar"] { display: none; }
+/* Watchlist page: a card's Remove button sits above the stretched film link, so it can be clicked. */
+[class*="st-key-card_"] .stButton { position: relative; z-index: 3; }
+[class*="st-key-unwatch_"] button { min-height: 0; padding: 0.15rem 0; }
+[class*="st-key-unwatch_"] button p { font-size: 0.85rem !important; color: rgba(255, 255, 255, 0.6); }
+html[data-cg-theme="light"] [class*="st-key-unwatch_"] button p { color: rgba(20, 24, 28, 0.65); }
+[class*="st-key-unwatch_"] button:hover p, [class*="st-key-unwatch_"] button:hover span { color: #b4841e !important; }
+/* Film page: once the film is in the watchlist, its button turns gold. */
+.st-key-watch_saved button { border-color: #b4841e; color: #b4841e; }
+.st-key-watch_saved button p, .st-key-watch_saved button span { color: #b4841e; }
+html[data-cg-theme="light"] .st-key-watch_saved button { border-color: #8a6410; color: #8a6410; }
+html[data-cg-theme="light"] .st-key-watch_saved button p,
+html[data-cg-theme="light"] .st-key-watch_saved button span { color: #8a6410; }
 /* Light theme. The rules above are for the dark theme; the script below marks the page light or dark. */
 html[data-cg-theme="light"] h1.brand { color: #14181c; }
 html[data-cg-theme="light"] p.eyebrow, html[data-cg-theme="light"] a:hover,
@@ -144,10 +156,10 @@ html[data-cg-theme="light"] .st-key-month_pick [data-testid="stPageLink"] p { co
   .st-key-pager .stButton button p { font-size: 0.85rem !important; }
   .st-key-phone_nav { display: flex !important; flex-wrap: nowrap; justify-content: space-between; margin-top: -2.5rem; }
   .st-key-phone_nav { gap: 0.4rem !important; }
-  .st-key-phone_nav > * { flex: 1 1 0 !important; min-width: 0 !important; }     /* five links share the width */
+  .st-key-phone_nav > * { flex: 1 1 0 !important; min-width: 0 !important; }     /* the links share the width */
   .st-key-phone_nav [data-testid="stPageLink"] a { justify-content: center; padding: 0.25rem 0.2rem;
                                                    border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; }
-  .st-key-phone_nav a > span:has([data-testid="stIconMaterial"]) { display: none; }   /* text only, so all five fit */
+  .st-key-phone_nav a > span:has([data-testid="stIconMaterial"]) { display: none; }   /* text only, so all six fit */
   .st-key-phone_nav [data-testid="stPageLink"] p { white-space: nowrap; }
   .st-key-grid > * { flex-basis: calc((100% - 0.5rem) / 2) !important; }
   [class*="st-key-filter_"] [data-testid="stWidgetLabel"] p { font-size: calc(0.875rem * 1.1) !important; }
@@ -348,6 +360,73 @@ def film_link(key: str, label: str | None = None) -> None:
     st.page_link(FILM_PAGE, label=label or f"{film['title']} ({year_text(film['year'])})", query_params={"id": key})
 
 
+# ------------------------------------------------------------------ the watchlist
+
+# A visitor's saved films live in their own browser, as cookies, so no account is needed. The app reads them
+# once per visit (st.context.cookies) and writes them back with a short script after each change. A cookie holds
+# at most 4 KB, about 150 films, so the list is split across numbered cookies: cg_watchlist_0, cg_watchlist_1...
+WATCHLIST_COOKIE = "cg_watchlist"
+WATCHLIST_COOKIE_SIZE = 3500        # characters per cookie, under the 4 KB browsers allow
+WATCHLIST_COOKIE_MAX = 20           # cookies read and cleared: room for about 2,500 films
+WATCHLIST_DAYS = 400                # how long the browser keeps them, renewed at each change (400 is Chrome's cap)
+
+
+def watchlist() -> list[str]:
+    """The keys of the films this visitor saved, newest first, read from the browser's cookies once per visit.
+    A film the catalog no longer has is dropped."""
+    if "watchlist" not in st.session_state:
+        parts = [st.context.cookies.get(f"{WATCHLIST_COOKIE}_{i}") for i in range(WATCHLIST_COOKIE_MAX)]
+        text = "".join(part for part in parts if isinstance(part, str))     # a test run has no real cookies
+        films = catalog()
+        st.session_state["watchlist"] = [key for key in dict.fromkeys(text.split(".")) if key in films.index]
+    return st.session_state["watchlist"]
+
+
+def toggle_watchlist(key: str) -> None:
+    """Save a film, or take it off the list if it is there already."""
+    saved = watchlist()
+    if key in saved:
+        saved.remove(key)
+    else:
+        saved.insert(0, key)
+    st.session_state["watchlist_changed"] = True
+
+
+def save_watchlist() -> None:
+    """After a change, write the watchlist to the browser's cookies, and clear the numbered ones it no longer fills.
+    Film keys use only letters, digits and hyphens, so they need no escaping in a cookie."""
+    if not st.session_state.pop("watchlist_changed", False):
+        return
+    text = ".".join(watchlist())
+    parts = [text[start:start + WATCHLIST_COOKIE_SIZE] for start in range(0, len(text), WATCHLIST_COOKIE_SIZE)]
+    lines = [f'document.cookie = "{WATCHLIST_COOKIE}_{i}={parts[i] if i < len(parts) else ""}; path=/; SameSite=Lax; '
+             f'max-age={WATCHLIST_DAYS * 86400 if i < len(parts) else 0}";' for i in range(WATCHLIST_COOKIE_MAX)]
+    st.html(f"<script>/* {time.time()} */\n" + "\n".join(lines) + "\n</script>", unsafe_allow_javascript=True)
+
+
+def watchlist_button(key: str) -> None:
+    """Add a film to the watchlist, or remove it."""
+    saved = key in watchlist()
+    st.container(key="watch_saved" if saved else "watch_unsaved").button("In your watchlist" if saved else "Add to watchlist", key=f"watch_{key}",
+              icon=":material/bookmark_added:" if saved else ":material/bookmark_add:",
+              help="Remove it from your watchlist" if saved else "Save it to your watchlist, in this browser",
+              on_click=toggle_watchlist, args=(key,))
+
+
+def watchlist_page() -> None:
+    st.title("WATCHLIST")
+    st.markdown('<p class="tagline">The films you save, newest first. Add one with the button on its page. '
+                "The list stays in this browser: no account needed.</p>", unsafe_allow_html=True)
+    saved = watchlist()
+    if not saved:
+        st.markdown('<p class="notice">Nothing saved yet. Open any film and choose "Add to watchlist".</p>',
+                    unsafe_allow_html=True)
+        st.page_link(CATALOG_PAGE, label="Browse the catalog", icon=":material/grid_view:")
+        return
+    eyebrow(f"{len(saved):,} film{'s' if len(saved) != 1 else ''}")
+    film_grid(catalog().loc[saved], removable=True)
+
+
 # ------------------------------------------------------------------ the guide (chatbot)
 
 def show_reply(message: dict) -> None:
@@ -512,6 +591,7 @@ def film_details(film: pd.Series) -> None:
             st.markdown(" · ".join(links))
         if film["laserdisc_only"] and not isinstance(film["criterion_url"], str):    # criterion.com has no page for these
             st.caption("No Criterion page: released only on laserdisc, now out of print.")
+        watchlist_button(film.name)
     if similar := similar_films(similarity(), film.name):
         _, more, _ = st.columns([0.35, 2.25, 0.3], gap="large")     # lined up with the poster and the details above
         with more.container(key="more_like"):
@@ -547,13 +627,17 @@ def filtered_films(films: pd.DataFrame, prefix: str = "") -> pd.DataFrame:
     return filter_catalog(films, countries, decades, genres)
 
 
-def film_grid(rows: pd.DataFrame) -> None:
-    """Films as poster cards, five across (two on a phone), each a link to the film's page."""
+def film_grid(rows: pd.DataFrame, removable: bool = False) -> None:
+    """Films as poster cards, five across (two on a phone), each a link to the film's page. With `removable`
+    (the watchlist), each card has a button that takes the film off the watchlist."""
     with st.container(horizontal=True, gap="small", key="grid"):        # cards per row are set in the styles above
         for key, film in rows.iterrows():
             with st.container(key=f"card_{key}"):      # styled as one clickable card (see the styles above)
                 st.image(poster(film, "w342"), width="stretch")
                 film_link(key)
+                if removable:
+                    st.button("Remove", key=f"unwatch_{key}", icon=":material/close:", type="tertiary",
+                              help="Remove it from your watchlist", on_click=toggle_watchlist, args=(key,))
 
 
 def catalog_page() -> None:
@@ -733,6 +817,7 @@ CATALOG_PAGE = st.Page(catalog_page, title="Catalog", icon=":material/grid_view:
 PICKS_PAGE = st.Page(picks_page, title="Editor's Picks", icon=":material/star:", url_path="picks")
 SEARCH_PAGE = st.Page(search_page, title="Search", icon=":material/search:", url_path="search")
 RANDOM_PAGE = st.Page(random_page, title="Random", icon=":material/casino:", url_path="random")
+WATCHLIST_PAGE = st.Page(watchlist_page, title="Watchlist", icon=":material/bookmarks:", url_path="watchlist")
 FILM_PAGE = st.Page(film_page, title="Film", url_path="film", visibility="hidden")
 
 with st.sidebar:
@@ -746,8 +831,10 @@ with st.sidebar:
              "Wikipedia plot descriptions, so take a pick as a starting point, not a verdict.")
     st.caption(f" Developed by Gabriel Gomes da Silva, 2026. \n Wikipedia text: CC BY-SA 4.0. {TMDB_NOTICE}")
 
-page = st.navigation([GUIDE_PAGE, CATALOG_PAGE, PICKS_PAGE, SEARCH_PAGE, RANDOM_PAGE, FILM_PAGE], position="top")
+page = st.navigation([GUIDE_PAGE, CATALOG_PAGE, PICKS_PAGE, SEARCH_PAGE, RANDOM_PAGE, WATCHLIST_PAGE, FILM_PAGE],
+                     position="top")
 with st.container(horizontal=True, gap="small", key="phone_nav"):     # on a phone the top bar is hidden, so these stand in
-    for nav_page in (GUIDE_PAGE, CATALOG_PAGE, PICKS_PAGE, SEARCH_PAGE, RANDOM_PAGE):
-        st.page_link(nav_page, label="Picks" if nav_page is PICKS_PAGE else None, width="content")    # short, so five fit
+    for nav_page in (GUIDE_PAGE, CATALOG_PAGE, PICKS_PAGE, SEARCH_PAGE, RANDOM_PAGE, WATCHLIST_PAGE):
+        st.page_link(nav_page, label="Picks" if nav_page is PICKS_PAGE else None, width="content")    # short, so six fit
 page.run()
+save_watchlist()
