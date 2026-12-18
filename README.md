@@ -6,6 +6,8 @@ Gabriel Gomes
 
 **Slides:** [[Canva link]](https://canva.link/8ccrjlx2jo0kgvr)
 
+**Live demo:** [criterion-guide.streamlit.app](https://criterion-guide.streamlit.app)
+
 ---
 
 ## The user and the question
