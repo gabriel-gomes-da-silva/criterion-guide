@@ -2,7 +2,7 @@
 
 *Film recommendations from the Criterion Collection, with sources you can check.*
 
-Gabriel Gomes
+Gabriel Gomes da Silva
 
 **Slides:** [[Canva link]](https://canva.link/8ccrjlx2jo0kgvr)
 
