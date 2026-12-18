@@ -4,7 +4,7 @@
 
 Gabriel Gomes da Silva
 
-**Slides:** [Canva link](https://canva.link/8ccrjlx2jo0kgvr)
+**Slides:** [Canva](https://canva.link/8ccrjlx2jo0kgvr)
 
 **Live demo:** [criterion-guide.streamlit.app](https://criterion-guide.streamlit.app)
 
