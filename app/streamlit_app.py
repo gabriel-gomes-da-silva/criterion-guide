@@ -161,10 +161,11 @@ html[data-cg-theme="light"] .st-key-month_pick [data-testid="stPageLink"] p { co
   .st-key-phone_nav { display: flex !important; flex-wrap: nowrap; justify-content: space-between; margin-top: -2.5rem; }
   .st-key-phone_nav { gap: 0.4rem !important; }
   .st-key-phone_nav > * { flex: 1 1 0 !important; min-width: 0 !important; }     /* the links share the width */
-  .st-key-phone_nav [data-testid="stPageLink"] a { justify-content: center; padding: 0.25rem 0.2rem;
+  .st-key-phone_nav [data-testid="stPageLink"] a { justify-content: center; gap: 0; padding: 0.25rem 0.2rem;
                                                    border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 6px; }
-  .st-key-phone_nav a > span:has([data-testid="stIconMaterial"]) { display: none; }   /* text only, so all six fit */
-  .st-key-phone_nav [data-testid="stPageLink"] p { white-space: nowrap; }
+  .st-key-phone_nav a > span:has([data-testid="stIconMaterial"]) { margin: 0; }      /* icons only, centred */
+  .st-key-phone_nav [data-testid="stPageLink"] [data-testid="stMarkdownContainer"] {   /* the name, kept for screen readers */
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .st-key-grid > * { flex-basis: calc((100% - 0.5rem) / 2) !important; }
   [class*="st-key-filter_"] [data-testid="stWidgetLabel"] p { font-size: calc(0.875rem * 1.1) !important; }
   [class*="st-key-filters"] [data-testid="stColumn"] { min-width: 0 !important; }
@@ -845,6 +846,6 @@ page = st.navigation([GUIDE_PAGE, CATALOG_PAGE, SEARCH_PAGE, PICKS_PAGE, RANDOM_
                      position="top")
 with st.container(horizontal=True, gap="small", key="phone_nav"):     # on a phone the top bar is hidden, so these stand in
     for nav_page in (GUIDE_PAGE, CATALOG_PAGE, SEARCH_PAGE, PICKS_PAGE, RANDOM_PAGE, WATCHLIST_PAGE):
-        st.page_link(nav_page, label="Picks" if nav_page is PICKS_PAGE else None, width="content")    # short, so six fit
+        st.page_link(nav_page, help=nav_page.title, width="content")     # icon only: the CSS hides the name
 page.run()
 save_watchlist()
