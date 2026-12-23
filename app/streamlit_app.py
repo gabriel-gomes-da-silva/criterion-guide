@@ -153,7 +153,9 @@ html[data-cg-theme="light"] .st-key-month_pick [data-testid="stPageLink"] p { co
 .st-key-pager .stButton button { min-width: 2.4rem; min-height: 2.4rem; padding: 0.2rem 0.5rem; }
 .st-key-phone_nav { display: none !important; }     /* the page links row, shown only on a phone */
 @media (max-width: 640px) {
-  h1.brand { font-size: 31vw !important; }     /* the name spans 90% of a phone's width */
+  [data-testid="stHeadingWithActionElements"]:has(> h1.brand) { container-type: inline-size; }
+  h1.brand { font-size: calc(100cqw / 2.93) !important; white-space: nowrap; }   /* as wide as the column, on one line */
+  h1.brand [data-testid="stHeaderActionElements"] { display: none; }   /* the heading's link icon would push it over */
   .st-key-picks_month { max-width: none; min-width: 0; }
   [data-testid="stColumn"]:has(.st-key-az) { display: none; }   /* no room beside the list on a phone */
   .st-key-pager { gap: 2px !important; flex-wrap: nowrap !important; }
